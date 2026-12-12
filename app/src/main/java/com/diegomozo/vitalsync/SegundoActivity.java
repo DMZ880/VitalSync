@@ -9,11 +9,11 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.Toast;
-import androidx.appcompat.app.AppCompatActivity;
+
 import com.diegomozo.vitalsync.Controllers.MedicamentoController;
 import com.diegomozo.vitalsync.Models.Medicamento;
 
-public class SegundoActivity extends AppCompatActivity {
+public class SegundoActivity extends Pantalla {
 
     private EditText etNombre, etDosis, etStock, etFrecuencia;
     private Spinner spFormato;

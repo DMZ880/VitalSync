@@ -150,14 +150,23 @@ public class MedicamentoController {
         }
     }
 
-    public float obtenerStockInicial(int idMedicamento, float stockActual, float dosis) {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM Toma WHERE idMedicamento=? AND estado='Confirmada'", new String[]{String.valueOf(idMedicamento)});
-        int tomas = 0;
-        if (cursor.moveToFirst()) tomas = cursor.getInt(0);
-        cursor.close();
-        db.close();
-        return stockActual + (dosis * tomas);
+    public int confirmadasHoy() {
+        String hoy = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+        try (SQLiteDatabase db = dbHelper.getReadableDatabase();
+             Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM Toma WHERE estado='Confirmada' AND fechaHoraReal LIKE ?",
+                     new String[]{hoy + " %"})) {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+    }
+
+    public java.util.Map<Integer, Integer> tomasPorMedicamento() {
+        java.util.Map<Integer, Integer> totales = new java.util.HashMap<>();
+        try (SQLiteDatabase db = dbHelper.getReadableDatabase();
+             Cursor cursor = db.rawQuery("SELECT idMedicamento, COUNT(*) FROM Toma " +
+                     "WHERE estado='Confirmada' GROUP BY idMedicamento", null)) {
+            while (cursor.moveToNext()) totales.put(cursor.getInt(0), cursor.getInt(1));
+        }
+        return totales;
     }
 
     public java.util.List<com.diegomozo.vitalsync.Models.Nota> obtenerListaNotas() {

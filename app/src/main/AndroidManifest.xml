@@ -14,7 +14,7 @@
         </intent>
     </queries>
 
-    <application
+    <application android:name=".VitalSync"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -30,7 +30,7 @@
             android:name=".AjustesActivity"
             android:exported="false" />
         <activity
-            android:name=".SegundoActivity"
+            android:name=".SegundoActivity" android:windowSoftInputMode="adjustResize"
             android:exported="false" />
         <activity
             android:name=".MainActivity"

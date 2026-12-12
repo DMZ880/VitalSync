@@ -1,0 +1,14 @@
+<resources>
+    <color name="paper">#101A16</color>
+    <color name="panel">#1B2922</color>
+    <color name="ink">#EAF4ED</color>
+    <color name="muted">#B3C8BA</color>
+    <color name="mint">#233F31</color>
+    <color name="accent">#9FD7AC</color>
+    <color name="on_accent">#234833</color>
+    <color name="line">#394D40</color>
+    <color name="danger">#FFA99B</color>
+    <color name="forest">#173D2A</color>
+    <color name="black">#000000</color>
+    <color name="white">#FFFFFF</color>
+</resources>
