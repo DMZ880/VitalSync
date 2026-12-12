@@ -18,8 +18,7 @@ public class Nota {
     public String getFechaHora() { return fechaHora; }
     public String getTextoNota() { return textoNota; }
 
-    @Override
-    public String toString() {
+    public String fechaVisible() {
         try {
             java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault());
             java.util.Date date = sdf.parse(fechaHora);
@@ -33,15 +32,15 @@ public class Nota {
             java.text.SimpleDateFormat formatoHora = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
 
             if (calRaw.get(java.util.Calendar.YEAR) == hoy.get(java.util.Calendar.YEAR) && calRaw.get(java.util.Calendar.DAY_OF_YEAR) == hoy.get(java.util.Calendar.DAY_OF_YEAR)) {
-                return "Hoy - " + formatoHora.format(date) + " | 💊 " + nombreMedicamento;
+                return "Hoy - " + formatoHora.format(date);
             } else if (calRaw.get(java.util.Calendar.YEAR) == ayer.get(java.util.Calendar.YEAR) && calRaw.get(java.util.Calendar.DAY_OF_YEAR) == ayer.get(java.util.Calendar.DAY_OF_YEAR)) {
-                return "Ayer - " + formatoHora.format(date) + " | 💊 " + nombreMedicamento;
+                return "Ayer - " + formatoHora.format(date);
             } else {
                 java.text.SimpleDateFormat formatoCorto = new java.text.SimpleDateFormat("dd MMM - HH:mm", java.util.Locale.getDefault());
-                return formatoCorto.format(date) + " | 💊 " + nombreMedicamento;
+                return formatoCorto.format(date);
             }
         } catch (Exception e) {
-            return fechaHora + " | " + nombreMedicamento;
+            return fechaHora;
         }
     }
 }

@@ -45,6 +45,9 @@ public class InventarioTest {
         assertTrue(controller.confirmarToma(original, "observación"));
         assertFalse(controller.confirmarToma(original, ""));
         assertEquals(1, controller.obtenerListaNotas().size());
+        assertEquals(1, controller.confirmadasHoy());
+        helper.getWritableDatabase().execSQL("UPDATE Toma SET fechaHoraReal = '2020-01-01 10:00:00'");
+        assertEquals(0, controller.confirmadasHoy());
         assertEquals(0.2f, controller.obtenerMedicamentoPorId(original.getIdMedicamento()).getStockTotal(), 0);
     }
 

@@ -1,25 +1,20 @@
 package com.diegomozo.vitalsync;
 
-import android.app.AlertDialog;
-import android.graphics.Color;
+import androidx.appcompat.app.AlertDialog;
 import android.os.Bundle;
 import android.widget.ArrayAdapter;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
-import androidx.appcompat.app.AppCompatActivity;
+
 import com.diegomozo.vitalsync.Controllers.MedicamentoController;
 import com.diegomozo.vitalsync.Models.Nota;
 import java.util.List;
 
 
-public class NotasActivity extends AppCompatActivity {
+public class NotasActivity extends Pantalla {
 
     private MedicamentoController controller;
     private ListView lvNotas;
-    private ImageView btnVolverNotas;
     private List<Nota> listaNotas;
 
     @Override
@@ -29,10 +24,10 @@ public class NotasActivity extends AppCompatActivity {
 
         controller = new MedicamentoController(this);
         lvNotas = findViewById(R.id.lvNotas);
-        btnVolverNotas = findViewById(R.id.btnVolverNotas);
 
-        btnVolverNotas.setOnClickListener(v -> finish());
 
+        lvNotas.setEmptyView(findViewById(R.id.emptyNotes));
+        findViewById(R.id.emptyAction).setOnClickListener(v -> abrirInicio(false));
         cargarNotas();
 
         lvNotas.setOnItemClickListener((parent, view, position, id) -> {
@@ -43,43 +38,32 @@ public class NotasActivity extends AppCompatActivity {
 
     private void cargarNotas() {
         listaNotas = controller.obtenerListaNotas();
-        ArrayAdapter<Nota> adapter = new ArrayAdapter<>(this, R.layout.item_lista_nota, listaNotas);
+        ArrayAdapter<Nota> adapter = new ArrayAdapter<>(this, R.layout.item_lista_nota, listaNotas) {
+            @Override public android.view.View getView(int position, android.view.View view, android.view.ViewGroup parent) {
+                if (view == null) view = getLayoutInflater().inflate(R.layout.item_lista_nota, parent, false);
+                Nota nota = getItem(position);
+                ((TextView) view.findViewById(R.id.fechaNota)).setText(nota.fechaVisible());
+                ((TextView) view.findViewById(R.id.nombreNota)).setText(nota.getNombreMedicamento());
+                ((TextView) view.findViewById(R.id.textoNota)).setText(nota.getTextoNota());
+                return view;
+            }
+        };
         lvNotas.setAdapter(adapter);
     }
 
     private void mostrarDetalleNota(Nota nota) {
-        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert);
-        builder.setTitle("📝 " + nota.getNombreMedicamento());
-
-        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        layout.setPadding(60, 40, 60, 20);
-
-        android.widget.TextView tvFecha = new android.widget.TextView(this);
-        tvFecha.setText("🕒 " + nota.toString().split(" \\| ")[0]);
-        tvFecha.setTextSize(14);
-        tvFecha.setTextColor(android.graphics.Color.DKGRAY);
-        layout.addView(tvFecha);
-
-        android.widget.TextView tvDetalle = new android.widget.TextView(this);
-        tvDetalle.setText("\n" + nota.getTextoNota());
-        tvDetalle.setTextSize(18);
-        tvDetalle.setTextColor(android.graphics.Color.BLACK);
-        layout.addView(tvDetalle);
-
-        builder.setView(layout);
-
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle(nota.getNombreMedicamento());
+        builder.setMessage(nota.fechaVisible() + "\n\n" + nota.getTextoNota());
         builder.setPositiveButton("Borrar Nota", (dialog, which) -> {
             controller.borrarNota(nota.getIdMedicamento(), nota.getFechaHora());
-            android.widget.Toast.makeText(this, "Nota borrada", android.widget.Toast.LENGTH_SHORT).show();
             cargarNotas();
         });
 
         builder.setNegativeButton("Cerrar", null);
 
-        android.app.AlertDialog dialog = builder.create();
+        AlertDialog dialog = builder.create();
         dialog.show();
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(android.graphics.Color.parseColor("#D32F2F"));
-        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setTextColor(android.graphics.Color.parseColor("#757575"));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getColor(R.color.danger));
     }
 }

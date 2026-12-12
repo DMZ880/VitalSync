@@ -1,23 +1,21 @@
 package com.diegomozo.vitalsync;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
 import android.widget.Button;
-import android.widget.ImageView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
-import androidx.appcompat.app.AppCompatActivity;
+
 import com.diegomozo.vitalsync.Models.BaseDatosLocal;
 
-public class AjustesActivity extends AppCompatActivity {
+public class AjustesActivity extends Pantalla {
 
-    private ImageView btnVolverAjustes;
     private SeekBar sbTamanoLetra;
     private TextView tvPreviewLetra;
     private Switch swNotificaciones;
@@ -28,7 +26,6 @@ public class AjustesActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_ajustes);
 
-        btnVolverAjustes = findViewById(R.id.btnVolverAjustes);
         sbTamanoLetra = findViewById(R.id.sbTamanoLetra);
         tvPreviewLetra = findViewById(R.id.tvPreviewLetra);
         swNotificaciones = findViewById(R.id.swNotificaciones);
@@ -38,6 +35,12 @@ public class AjustesActivity extends AppCompatActivity {
         int tamanoExtra = prefs.getInt("tamanoExtra", 0);
         boolean notifActivas = prefs.getBoolean("notificacionesActivas", true);
 
+        Switch tema = findViewById(R.id.oscuro);
+        tema.setChecked(prefs.getBoolean("oscuro", false));
+        tema.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("oscuro", checked).apply();
+            VitalSync.aplicarTema(checked);
+        });
         sbTamanoLetra.setProgress(tamanoExtra);
         tvPreviewLetra.setTextSize(18 + tamanoExtra);
         swNotificaciones.setChecked(notifActivas);
@@ -69,12 +72,11 @@ public class AjustesActivity extends AppCompatActivity {
 
         btnBorrarDatos.setOnClickListener(v -> mostrarDialogoConfirmacion());
 
-        btnVolverAjustes.setOnClickListener(v -> finish());
     }
 
     private void mostrarDialogoConfirmacion() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert);
-        builder.setTitle("⚠️ Confirmar borrado");
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("Confirmar borrado");
         builder.setMessage("¿Estás seguro de que quieres borrar todos los datos?\n\nEsta acción eliminará todos tus medicamentos, historial y alarmas programadas. No se puede deshacer.");
 
         builder.setPositiveButton("Sí, borrar todo", (dialog, which) -> borrarDatos());
@@ -82,8 +84,7 @@ public class AjustesActivity extends AppCompatActivity {
 
         AlertDialog dialog = builder.create();
         dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(android.graphics.Color.parseColor("#D32F2F"));
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(android.graphics.Color.parseColor("#757575"));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(getColor(R.color.danger));
     }
 
     private void borrarDatos() {
@@ -95,7 +96,7 @@ public class AjustesActivity extends AppCompatActivity {
         db.close();
 
         SharedPreferences.Editor editor = getSharedPreferences("VitalSyncPrefs", Context.MODE_PRIVATE).edit();
-        editor.clear();
+        editor.clear().putBoolean("oscuro", getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE).getBoolean("oscuro", false));
         editor.apply();
 
         Toast.makeText(this, "Todos los datos han sido borrados", Toast.LENGTH_LONG).show();

@@ -1,11 +1,9 @@
 package com.diegomozo.vitalsync;
 
 import android.annotation.SuppressLint;
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -13,10 +11,9 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
-import androidx.appcompat.app.AppCompatActivity;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,14 +23,15 @@ import java.util.Locale;
 import com.diegomozo.vitalsync.Controllers.MedicamentoController;
 import com.diegomozo.vitalsync.Models.Medicamento;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends Pantalla {
 
     private MedicamentoController controller;
     private TextView tvProximaToma;
     private Button btnConfirmarToma;
-    private ImageView btnMenuOpciones, btnCambiarToma;
+    private ImageView btnCambiarToma;
     private ListView lvInventario;
-    private boolean avisoMostrado = false;
+    private boolean inventario;
+    private View dashboard;
     private List<TomaProgramada> tomasProgramadas;
     private int indiceTomaActual = 0;
     private int tamanoExtra = 0;
@@ -65,17 +63,21 @@ public class MainActivity extends AppCompatActivity {
         }
 
         controller = new MedicamentoController(this);
-        tvProximaToma = findViewById(R.id.tvProximaToma);
-        btnConfirmarToma = findViewById(R.id.btnConfirmarToma);
-        btnMenuOpciones = findViewById(R.id.btnMenuOpciones);
-        btnCambiarToma = findViewById(R.id.btnCambiarToma);
         lvInventario = findViewById(R.id.lvInventario);
+        inventario = savedInstanceState != null ? savedInstanceState.getBoolean("inventario")
+                : getIntent().getBooleanExtra("inventario", false);
+        dashboard = getLayoutInflater().inflate(R.layout.dashboard, lvInventario, false);
+        lvInventario.addHeaderView(dashboard, null, false);
+        dashboard.findViewById(R.id.emptyAction).setOnClickListener(v -> agregar());
+        tvProximaToma = dashboard.findViewById(R.id.tvProximaToma);
+        btnConfirmarToma = dashboard.findViewById(R.id.btnConfirmarToma);
+        btnCambiarToma = dashboard.findViewById(R.id.btnCambiarToma);
 
         btnConfirmarToma.setOnClickListener(v -> {
             if (tomasProgramadas != null && !tomasProgramadas.isEmpty()) {
                 Medicamento medActual = tomasProgramadas.get(indiceTomaActual).medicamento;
                 if (medActual.getStockTotal() >= medActual.getDosis()) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert);
+                    AlertDialog.Builder builder = new AlertDialog.Builder(this);
                     builder.setTitle("Confirmar toma");
                     builder.setMessage(medActual.getNombre() + " · " +
                             formatearDosis(medActual.getDosis(), medActual.getFormato()));
@@ -86,15 +88,12 @@ public class MainActivity extends AppCompatActivity {
                             confirmar(medActual, input.getText().toString().trim()));
                     builder.setNegativeButton("Cancelar", null);
 
-                    AlertDialog dialog = builder.create();
-                    dialog.show();
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Color.parseColor("#238C42"));
-                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.parseColor("#238C42"));
+                    builder.show();
                 }
             }
         });
 
-        btnMenuOpciones.setOnClickListener(this::mostrarMenu);
+
 
         btnCambiarToma.setOnClickListener(v -> {
             if (tomasProgramadas != null && tomasProgramadas.size() > 1) {
@@ -138,27 +137,19 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        avisoMostrado = false;
         cargarUI();
     }
 
-    private void mostrarMenu(View v) {
-        PopupMenu popup = new PopupMenu(this, v);
-        popup.getMenu().add("Añadir Medicamento");
-        popup.getMenu().add("Ver Notas Clínicas");
-        popup.getMenu().add("Ajustes");
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        inventario = intent.getBooleanExtra("inventario", false);
+        lvInventario.setSelection(0);
+    }
 
-        popup.setOnMenuItemClickListener(item -> {
-            if (item.getTitle().equals("Añadir Medicamento")) {
-                startActivity(new Intent(MainActivity.this, SegundoActivity.class));
-            } else if (item.getTitle().equals("Ver Notas Clínicas")) {
-                startActivity(new Intent(MainActivity.this, NotasActivity.class));
-            } else if (item.getTitle().equals("Ajustes")) {
-                startActivity(new Intent(MainActivity.this, AjustesActivity.class));
-            }
-            return true;
-        });
-        popup.show();
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("inventario", inventario);
+        super.onSaveInstanceState(state);
     }
 
     private void confirmar(Medicamento medicamento, String nota) {
@@ -178,7 +169,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mostrarDetalleMedicamento(Medicamento m) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle(m.getNombre());
 
         LinearLayout layout = new LinearLayout(this);
@@ -190,7 +181,7 @@ public class MainActivity extends AppCompatActivity {
                 "Frecuencia: Cada " + m.getFrecuenciaHoras() + " horas\n\n" +
                 "Estado: " + (m.getActivo() == 1 ? "Receta Activa" : "Receta Finalizada"));
         tvDetalle.setTextSize(16);
-        tvDetalle.setTextColor(Color.BLACK);
+        tvDetalle.setTextColor(getColor(R.color.ink));
         layout.addView(tvDetalle);
 
         builder.setView(layout);
@@ -210,6 +201,7 @@ public class MainActivity extends AppCompatActivity {
         builder.setNegativeButton("Cerrar", null);
         builder.show();
     }
+
 
     private void cargarUI() {
         SharedPreferences prefs = getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE);
@@ -233,41 +225,60 @@ public class MainActivity extends AppCompatActivity {
         Collections.sort(tomasProgramadas);
         actualizarTarjetaToma();
 
-        InventarioAdapter adapter = new InventarioAdapter(this, lista);
-        lvInventario.setAdapter(adapter);
-
-        if (!avisoMostrado) {
-            StringBuilder medBajos = new StringBuilder();
-            for (Medicamento m : lista) {
-                if (m.getActivo() == 1) {
-                    float stockIn = controller.obtenerStockInicial(m.getIdMedicamento(), m.getStockTotal(), m.getDosis());
-                    if (stockIn > 0) {
-                        float porcentaje = m.getStockTotal() / stockIn;
-                        if (porcentaje <= 0.20f) {
-                            medBajos.append(m.getNombre()).append(" ");
-                        }
-                    }
-                }
-            }
-            if (medBajos.length() > 0) {
-                Toast.makeText(this, "Aviso stock bajo (≤20%): " + medBajos.toString(), Toast.LENGTH_LONG).show();
-                avisoMostrado = true;
+        seleccionar(inventario ? R.id.nav_box : R.id.nav_home);
+        ((TextView) findViewById(R.id.titulo)).setText(inventario ? "Inventario" : "VitalSync");
+        String fecha = new SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("es", "ES")).format(new Date());
+        ((TextView) findViewById(R.id.fecha)).setText(inventario
+                ? lista.size() + (lista.size() == 1 ? " medicamento" : " medicamentos") : "Hoy · " + fecha);
+        dashboard.findViewById(R.id.resumen).setVisibility(inventario || lista.isEmpty() ? View.GONE : View.VISIBLE);
+        dashboard.findViewById(R.id.empty).setVisibility(lista.isEmpty() ? View.VISIBLE : View.GONE);
+        java.util.Map<Integer, Integer> tomas = controller.tomasPorMedicamento();
+        int activas = 0;
+        List<String> bajas = new ArrayList<>();
+        java.util.Map<Integer, Integer> porcentajes = new java.util.HashMap<>();
+        for (Medicamento m : lista) {
+            float inicial = m.getStockTotal() + m.getDosis() * tomas.getOrDefault(m.getIdMedicamento(), 0);
+            int porcentaje = inicial > 0 ? Math.round(100 * (m.getStockTotal() / inicial)) : 0;
+            porcentajes.put(m.getIdMedicamento(), porcentaje);
+            if (m.getActivo() == 1) {
+                activas++;
+                if (porcentaje <= 20 || m.getStockTotal() < m.getDosis()) bajas.add(m.getNombre());
             }
         }
+        valor(R.id.misMedicamentos, lista.size() > 3 ? "Medicamentos destacados" : "Mis medicamentos");
+        valor(R.id.confirmadas, String.valueOf(controller.confirmadasHoy()));
+        valor(R.id.activas, String.valueOf(activas));
+        valor(R.id.bajas, String.valueOf(bajas.size()));
+        TextView aviso = dashboard.findViewById(R.id.aviso);
+        aviso.setVisibility(bajas.isEmpty() ? View.GONE : View.VISIBLE);
+        aviso.setText("Revisa las existencias de " + android.text.TextUtils.join(", ", bajas));
+        if (!inventario) {
+            lista.sort((a, b) -> Integer.compare(b.getActivo(), a.getActivo()));
+            lista = lista.subList(0, Math.min(3, lista.size()));
+        }
+        lvInventario.setAdapter(new InventarioAdapter(this, lista, porcentajes));
+    }
+
+    private void valor(int id, String texto) {
+        ((TextView) dashboard.findViewById(id)).setText(texto);
     }
 
     @SuppressLint("SetTextI18n")
     private void actualizarTarjetaToma() {
-        if (tomasProgramadas != null && !tomasProgramadas.isEmpty()) {
+        btnConfirmarToma.setVisibility(tomasProgramadas.isEmpty() ? View.GONE : View.VISIBLE);
+        dashboard.findViewById(R.id.hora).setVisibility(tomasProgramadas.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!tomasProgramadas.isEmpty()) {
             TomaProgramada actual = tomasProgramadas.get(indiceTomaActual);
-            String horaTomaStr = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+            String horaTomaStr = new SimpleDateFormat("HH:mm · dd/MM", Locale.getDefault())
                     .format(new Date(actual.tiempo));
 
             String dosisFormateada = formatearDosis(actual.medicamento.getDosis(), actual.medicamento.getFormato());
-            tvProximaToma.setText(actual.medicamento.getNombre() + " (" + dosisFormateada + ")\nProgramada: " + horaTomaStr);
+            valor(R.id.hora, horaTomaStr);
+            tvProximaToma.setText(actual.medicamento.getNombre() + " · " + dosisFormateada);
+            tvProximaToma.setAlpha(0.65f);
+            tvProximaToma.animate().alpha(1f).setDuration(160).start();
 
             btnConfirmarToma.setEnabled(true);
-            btnConfirmarToma.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#238C42")));
             if (tomasProgramadas.size() > 1) {
                 btnCambiarToma.setVisibility(View.VISIBLE);
             } else {
@@ -276,7 +287,6 @@ public class MainActivity extends AppCompatActivity {
         } else {
             tvProximaToma.setText("No hay ninguna toma programada");
             btnConfirmarToma.setEnabled(false);
-            btnConfirmarToma.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#A0A0A0")));
             btnCambiarToma.setVisibility(View.GONE);
         }
         tvProximaToma.setTextSize(18 + tamanoExtra);
