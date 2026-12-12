@@ -1,10 +1,8 @@
 package com.diegomozo.vitalsync;
 
-import android.app.AlarmManager;
-import android.app.PendingIntent;
-import android.content.Context;
-import android.content.Intent;
 import android.os.Bundle;
+import android.widget.TextView;
+import com.diegomozo.vitalsync.Models.Cantidades;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -47,10 +45,17 @@ public class SegundoActivity extends AppCompatActivity {
         if (getIntent().hasExtra("ID_MEDICAMENTO")) {
             idModificar = getIntent().getIntExtra("ID_MEDICAMENTO", -1);
             Medicamento m = controller.obtenerMedicamentoPorId(idModificar);
-            if (m != null) {
+            if (m == null) {
+                Toast.makeText(this, "El medicamento ya no existe", Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            } else {
+                TextView titulo = findViewById(R.id.tituloMedicamento);
+                titulo.setText("Editar medicamento");
+                btnGuardar.setText("Guardar cambios");
                 etNombre.setText(m.getNombre());
-                etDosis.setText(String.valueOf(m.getDosis()));
-                etStock.setText(String.valueOf(m.getStockTotal()));
+                etDosis.setText(Cantidades.mostrar(m.getDosis()));
+                etStock.setText(Cantidades.mostrar(m.getStockTotal()));
                 etFrecuencia.setText(String.valueOf(m.getFrecuenciaHoras()));
                 for (int i = 0; i < formatos.length; i++) {
                     if (formatos[i].equals(m.getFormato())) {
@@ -66,36 +71,69 @@ public class SegundoActivity extends AppCompatActivity {
     }
 
     private void guardarDatos() {
+        etNombre.setError(null);
+        etDosis.setError(null);
+        etStock.setError(null);
+        etFrecuencia.setError(null);
         String nombre = etNombre.getText().toString().trim();
         String dosisStr = etDosis.getText().toString().trim();
         String stockStr = etStock.getText().toString().trim();
         String frecuenciaStr = etFrecuencia.getText().toString().trim();
 
-        if (nombre.isEmpty()) { etNombre.setError("Requerido"); return; }
-        if (dosisStr.isEmpty()) { etDosis.setError("Requerido"); return; }
-        if (stockStr.isEmpty()) { etStock.setError("Requerido"); return; }
-        if (frecuenciaStr.isEmpty()) { etFrecuencia.setError("Requerido"); return; }
-
-        float dosis = Float.parseFloat(dosisStr);
-        String formato = spFormato.getSelectedItem().toString();
-        float stock = Float.parseFloat(stockStr);
-        int frecuencia = Integer.parseInt(frecuenciaStr);
-        Medicamento med = new Medicamento(idModificar != -1 ? idModificar : 0, nombre, dosis, formato, stock, frecuencia, 1);
-
-        if (idModificar != -1) {
-            controller.actualizarMedicamento(med);
-            Toast.makeText(this, "Actualizado", Toast.LENGTH_SHORT).show();
-            finish();
-        } else {
-            long id = controller.registrarMedicamento(med);
-            if (id != -1) {
-                programarAlarma(id, nombre, frecuencia);
-                Toast.makeText(this, "Guardado", Toast.LENGTH_SHORT).show();
-                finish();
-            } else {
-                Toast.makeText(this, "Error", Toast.LENGTH_SHORT).show();
-            }
+        if (nombre.isEmpty()) {
+            error(etNombre, "Escribe el nombre del medicamento");
+            return;
         }
+        float dosis, stock;
+        int frecuencia;
+        try {
+            dosis = Cantidades.leer(dosisStr, false);
+        } catch (NumberFormatException e) {
+            error(etDosis, "Introduce una dosis válida mayor que cero");
+            return;
+        }
+        try {
+            stock = Cantidades.leer(stockStr, true);
+            if (stock >= dosis) Cantidades.descontar(stock, dosis);
+        } catch (NumberFormatException e) {
+            error(etStock, "Usa cero o una cantidad positiva con menos cifras");
+            return;
+        }
+        try {
+            frecuencia = Cantidades.horas(frecuenciaStr);
+        } catch (NumberFormatException e) {
+            error(etFrecuencia, "Introduce un número entero de horas mayor que cero");
+            return;
+        }
+
+        String formato = spFormato.getSelectedItem().toString();
+        Medicamento med = new Medicamento(idModificar, nombre, dosis, formato, stock, frecuencia, 1);
+        boolean editar = idModificar != -1;
+        try {
+            if (editar) {
+                if (!controller.actualizarMedicamento(med)) {
+                    error(etNombre, "El medicamento ya no existe");
+                    return;
+                }
+            } else {
+                long id = controller.registrarMedicamento(med);
+                if (id == -1) {
+                    Toast.makeText(this, "No se pudo guardar el medicamento", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                programarAlarma(id, nombre, frecuencia);
+            }
+        } catch (android.database.SQLException e) {
+            Toast.makeText(this, "No se pudo guardar el medicamento", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, editar ? "Cambios guardados" : "Medicamento guardado", Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
+    private void error(EditText campo, String mensaje) {
+        campo.requestFocus();
+        campo.setError(mensaje);
     }
 
     private void programarAlarma(long id, String nombre, int frecuencia) {

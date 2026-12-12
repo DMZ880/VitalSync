@@ -11,14 +11,18 @@ import java.util.List;
 import java.util.Locale;
 import com.diegomozo.vitalsync.Models.BaseDatosLocal;
 import com.diegomozo.vitalsync.Models.Medicamento;
-import com.diegomozo.vitalsync.NotasActivity;
+import com.diegomozo.vitalsync.Models.Cantidades;
 
 public class MedicamentoController {
 
-    private BaseDatosLocal dbHelper;
+    private final BaseDatosLocal dbHelper;
 
     public MedicamentoController(Context context) {
-        dbHelper = new BaseDatosLocal(context);
+        this(new BaseDatosLocal(context));
+    }
+
+    public MedicamentoController(BaseDatosLocal helper) {
+        dbHelper = helper;
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         try {
             db.execSQL("ALTER TABLE Medicamento ADD COLUMN activo INTEGER DEFAULT 1");
@@ -88,7 +92,7 @@ public class MedicamentoController {
         return med;
     }
 
-    public void actualizarMedicamento(Medicamento m) {
+    public boolean actualizarMedicamento(Medicamento m) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("nombre", m.getNombre());
@@ -96,17 +100,13 @@ public class MedicamentoController {
         values.put("formato", m.getFormato());
         values.put("stockTotal", m.getStockTotal());
         values.put("frecuenciaHoras", m.getFrecuenciaHoras());
-        values.put("activo", m.getActivo());
-        db.update("Medicamento", values, "idMedicamento=?", new String[]{String.valueOf(m.getIdMedicamento())});
-        db.close();
-    }
-
-    public void actualizarStock(int id, float nuevoStock) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put("stockTotal", nuevoStock);
-        db.update("Medicamento", values, "idMedicamento=?", new String[]{String.valueOf(id)});
-        db.close();
+        // El estado solo cambia al finalizar o restablecer la receta.
+        try {
+            return db.update("Medicamento", values, "idMedicamento=?",
+                    new String[]{String.valueOf(m.getIdMedicamento())}) == 1;
+        } finally {
+            db.close();
+        }
     }
 
     public void cambiarEstadoPrescripcion(int id, int activo) {
@@ -117,15 +117,37 @@ public class MedicamentoController {
         db.close();
     }
 
-    public void registrarToma(int idMedicamento, String estado, String nota) {
+    public boolean confirmarToma(Medicamento seleccionado, String nota) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put("idMedicamento", idMedicamento);
-        values.put("fechaHoraReal", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date()));
-        values.put("estado", estado);
-        values.put("notaClinica", nota);
-        db.insert("Toma", null, values);
-        db.close();
+        String[] args = {String.valueOf(seleccionado.getIdMedicamento())};
+        db.beginTransaction();
+        try {
+            // El inventario puede haber cambiado mientras estaba abierto el diálogo.
+            try (Cursor fila = db.rawQuery("SELECT stockTotal, dosis, nombre, formato, frecuenciaHoras " +
+                    "FROM Medicamento WHERE idMedicamento=? AND activo=1", args)) {
+                if (!fila.moveToFirst() || fila.getFloat(0) != seleccionado.getStockTotal()
+                        || fila.getFloat(1) != seleccionado.getDosis()
+                        || !seleccionado.getNombre().equals(fila.getString(2))
+                        || !seleccionado.getFormato().equals(fila.getString(3))
+                        || fila.getInt(4) != seleccionado.getFrecuenciaHoras()) return false;
+            }
+
+            ContentValues stock = new ContentValues();
+            stock.put("stockTotal", Cantidades.descontar(seleccionado.getStockTotal(), seleccionado.getDosis()));
+            if (db.update("Medicamento", stock, "idMedicamento=?", args) != 1) return false;
+
+            ContentValues toma = new ContentValues();
+            toma.put("idMedicamento", seleccionado.getIdMedicamento());
+            toma.put("fechaHoraReal", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date()));
+            toma.put("estado", "Confirmada");
+            toma.put("notaClinica", nota);
+            if (db.insertOrThrow("Toma", null, toma) == -1) return false;
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+            db.close();
+        }
     }
 
     public float obtenerStockInicial(int idMedicamento, float stockActual, float dosis) {
@@ -138,33 +160,6 @@ public class MedicamentoController {
         return stockActual + (dosis * tomas);
     }
 
-    public long obtenerTiempoSiguienteToma(int idMedicamento, int frecuenciaHoras) {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT fechaHoraReal FROM Toma WHERE idMedicamento=? AND estado='Confirmada' ORDER BY idToma DESC LIMIT 1", new String[]{String.valueOf(idMedicamento)});
-        long tiempo = 0;
-        if (cursor.moveToFirst()) {
-            try {
-                Date date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).parse(cursor.getString(0));
-                tiempo = date.getTime() + ((long) frecuenciaHoras * 60000);
-            } catch (Exception e) {}
-        }
-        cursor.close();
-        db.close();
-        return tiempo;
-    }
-    public String obtenerHistorialNotas() {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT m.nombre, t.fechaHoraReal, t.notaClinica FROM Toma t JOIN Medicamento m ON t.idMedicamento = m.idMedicamento WHERE t.notaClinica != '' ORDER BY t.fechaHoraReal DESC", null);
-        StringBuilder historial = new StringBuilder();
-        if (cursor.moveToFirst()) {
-            do {
-                historial.append(cursor.getString(1)).append(" - ").append(cursor.getString(0)).append("\nNota: ").append(cursor.getString(2)).append("\n\n");
-            } while (cursor.moveToNext());
-        }
-        cursor.close();
-        db.close();
-        return historial.length() > 0 ? historial.toString() : "No hay notas clínicas guardadas.";
-    }
     public java.util.List<com.diegomozo.vitalsync.Models.Nota> obtenerListaNotas() {
         java.util.List<com.diegomozo.vitalsync.Models.Nota> lista = new java.util.ArrayList<>();
         android.database.sqlite.SQLiteDatabase db = dbHelper.getReadableDatabase();
