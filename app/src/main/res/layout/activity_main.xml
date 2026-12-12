@@ -30,6 +30,7 @@
 
         <ImageView
             android:id="@+id/btnMenuOpciones"
+            android:contentDescription="Abrir menú"
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:layout_alignParentEnd="true"
@@ -68,6 +69,7 @@
 
                 <ImageView
                     android:id="@+id/btnCambiarToma"
+                    android:contentDescription="Ver siguiente toma"
                     android:layout_width="24dp"
                     android:layout_height="24dp"
                     android:layout_marginStart="8dp"

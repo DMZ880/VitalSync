@@ -10,7 +10,11 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
     private static final int VERSION_BD = 2;
 
     public BaseDatosLocal(Context context) {
-        super(context, NOMBRE_BD, null, VERSION_BD);
+        this(context, NOMBRE_BD);
+    }
+
+    public BaseDatosLocal(Context context, String nombre) {
+        super(context, nombre, null, VERSION_BD);
     }
 
     @Override

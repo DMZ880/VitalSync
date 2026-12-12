@@ -71,37 +71,20 @@ public class MainActivity extends AppCompatActivity {
         btnCambiarToma = findViewById(R.id.btnCambiarToma);
         lvInventario = findViewById(R.id.lvInventario);
 
-        cargarUI();
-
         btnConfirmarToma.setOnClickListener(v -> {
             if (tomasProgramadas != null && !tomasProgramadas.isEmpty()) {
                 Medicamento medActual = tomasProgramadas.get(indiceTomaActual).medicamento;
                 if (medActual.getStockTotal() >= medActual.getDosis()) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert);
-                    builder.setTitle("Añadir Nota Clínica (Opcional)");
-                    final EditText input = new EditText(this);
-                    input.setTextColor(Color.BLACK);
-                    input.setHintTextColor(Color.DKGRAY);
+                    builder.setTitle("Confirmar toma");
+                    builder.setMessage(medActual.getNombre() + " · " +
+                            formatearDosis(medActual.getDosis(), medActual.getFormato()));
+                    EditText input = new EditText(builder.getContext());
+                    input.setHint("Nota clínica (opcional)");
                     builder.setView(input);
-
-                    builder.setPositiveButton("Guardar Nota", (dialog, which) -> {
-                        String nota = input.getText().toString();
-                        float nuevoStock = medActual.getStockTotal() - medActual.getDosis();
-                        controller.actualizarStock(medActual.getIdMedicamento(), nuevoStock);
-                        controller.registrarToma(medActual.getIdMedicamento(), "Confirmada", nota);
-                        programarSiguienteAlarma(medActual.getIdMedicamento(), medActual.getNombre(), medActual.getFrecuenciaHoras());
-                        Toast.makeText(this, "Toma y nota registradas", Toast.LENGTH_SHORT).show();
-                        cargarUI();
-                    });
-
-                    builder.setNegativeButton("Solo Confirmar", (dialog, which) -> {
-                        float nuevoStock = medActual.getStockTotal() - medActual.getDosis();
-                        controller.actualizarStock(medActual.getIdMedicamento(), nuevoStock);
-                        controller.registrarToma(medActual.getIdMedicamento(), "Confirmada", "");
-                        programarSiguienteAlarma(medActual.getIdMedicamento(), medActual.getNombre(), medActual.getFrecuenciaHoras());
-                        Toast.makeText(this, "Toma confirmada", Toast.LENGTH_SHORT).show();
-                        cargarUI();
-                    });
+                    builder.setPositiveButton("Confirmar", (dialog, which) ->
+                            confirmar(medActual, input.getText().toString().trim()));
+                    builder.setNegativeButton("Cancelar", null);
 
                     AlertDialog dialog = builder.create();
                     dialog.show();
@@ -178,24 +161,20 @@ public class MainActivity extends AppCompatActivity {
         popup.show();
     }
 
-    private void mostrarHistorialNotas() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
-        builder.setTitle("Historial de Notas");
-
-        android.database.sqlite.SQLiteDatabase db = new com.diegomozo.vitalsync.Models.BaseDatosLocal(this).getReadableDatabase();
-        android.database.Cursor cursor = db.rawQuery("SELECT m.nombre, t.fechaHoraReal, t.notaClinica FROM Toma t JOIN Medicamento m ON t.idMedicamento = m.idMedicamento WHERE t.notaClinica != '' ORDER BY t.fechaHoraReal DESC", null);
-        StringBuilder historial = new StringBuilder();
-        if (cursor.moveToFirst()) {
-            do {
-                historial.append(cursor.getString(1)).append(" - ").append(cursor.getString(0)).append("\nNota: ").append(cursor.getString(2)).append("\n\n");
-            } while (cursor.moveToNext());
+    private void confirmar(Medicamento medicamento, String nota) {
+        try {
+            if (!controller.confirmarToma(medicamento, nota)) {
+                cargarUI();
+                Toast.makeText(this, "El inventario ha cambiado. Revisa la toma.", Toast.LENGTH_LONG).show();
+                return;
+            }
+        } catch (android.database.SQLException | IllegalArgumentException e) {
+            Toast.makeText(this, "No se registró la toma. Revisa las existencias.", Toast.LENGTH_LONG).show();
+            return;
         }
-        cursor.close();
-        db.close();
-
-        builder.setMessage(historial.length() > 0 ? historial.toString() : "No hay notas clínicas guardadas.");
-        builder.setPositiveButton("Cerrar", null);
-        builder.show();
+        Toast.makeText(this, nota.isEmpty() ? "Toma confirmada" : "Toma y nota registradas", Toast.LENGTH_SHORT).show();
+        programarSiguienteAlarma(medicamento.getIdMedicamento(), medicamento.getNombre(), medicamento.getFrecuenciaHoras());
+        cargarUI();
     }
 
     private void mostrarDetalleMedicamento(Medicamento m) {
@@ -241,7 +220,8 @@ public class MainActivity extends AppCompatActivity {
         indiceTomaActual = 0;
 
         for (Medicamento m : lista) {
-            if (m.getStockTotal() >= m.getDosis() && m.getActivo() == 1) {
+            if (m.getActivo() == 1 && m.getFrecuenciaHoras() > 0 && m.getDosis() > 0
+                    && Float.isFinite(m.getStockTotal()) && m.getStockTotal() >= m.getDosis()) {
                 long prox = prefs.getLong("prox_toma_" + m.getIdMedicamento(), 0);
                 if (prox == 0) {
                     prox = System.currentTimeMillis() + ((long) m.getFrecuenciaHoras() * 3600000);
@@ -270,7 +250,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
             if (medBajos.length() > 0) {
-                Toast.makeText(this, "Aviso stock bajo (<20%): " + medBajos.toString(), Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Aviso stock bajo (≤20%): " + medBajos.toString(), Toast.LENGTH_LONG).show();
                 avisoMostrado = true;
             }
         }
@@ -280,11 +260,11 @@ public class MainActivity extends AppCompatActivity {
     private void actualizarTarjetaToma() {
         if (tomasProgramadas != null && !tomasProgramadas.isEmpty()) {
             TomaProgramada actual = tomasProgramadas.get(indiceTomaActual);
-            String horaActualStr = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
-            String horaTomaStr = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(actual.tiempo));
+            String horaTomaStr = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+                    .format(new Date(actual.tiempo));
 
             String dosisFormateada = formatearDosis(actual.medicamento.getDosis(), actual.medicamento.getFormato());
-            tvProximaToma.setText("🕒 " + horaActualStr + " -> 💊 " + actual.medicamento.getNombre() + " (" + dosisFormateada + ")\nProgramada: " + horaTomaStr);
+            tvProximaToma.setText(actual.medicamento.getNombre() + " (" + dosisFormateada + ")\nProgramada: " + horaTomaStr);
 
             btnConfirmarToma.setEnabled(true);
             btnConfirmarToma.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#238C42")));

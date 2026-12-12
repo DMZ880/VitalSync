@@ -10,9 +10,9 @@ Proyecto de fin de ciclo de Desarrollo de Aplicaciones Multiplataforma (DAM), de
 
 ## Cómo usar la aplicación
 
-1. Abre el menú y selecciona **Añadir Medicamento**. Introduce el nombre, la dosis, el formato, el stock inicial y el intervalo en horas. Usa la misma unidad para la dosis y las existencias. Puedes elegir mg, ml, pastillas, gotas o g.
+1. Abre el menú y selecciona **Añadir Medicamento**. Introduce el nombre, la dosis, el formato, el stock inicial y el intervalo en horas. Usa la misma unidad para la dosis y las existencias. Puedes elegir mg, ml, pastillas, gotas o g. Admite coma o punto decimal. La dosis debe ser positiva, las existencias pueden ser cero y el intervalo se indica en horas enteras positivas.
 2. Pulsa **Guardar medicamento**. En **Próxima toma** aparecen los medicamentos activos con cantidad suficiente para una dosis, ordenados por hora. Si hay varios, usa el botón de cambio para recorrerlos.
-3. Comprueba qué medicamento aparece en la tarjeta y pulsa **Confirmar toma**. Elige **Solo Confirmar** o escribe una observación y pulsa **Guardar Nota**.
+3. Comprueba qué medicamento aparece en la tarjeta y pulsa **Confirmar toma**. Revisa el nombre y la dosis en el diálogo, escribe una nota si quieres y pulsa **Confirmar**. **Cancelar** conserva las existencias. La toma y el descuento se guardan en una única transacción de SQLite.
 4. Abre **Ver Notas Clínicas** para consultar las anotaciones, empezando por la más reciente. Al borrar una nota se conserva el registro de la toma.
 
 ### Ejemplo de funcionamiento
@@ -28,7 +28,7 @@ La primera hora se calcula desde el momento del alta. Después, el intervalo emp
 
 ## Inventario y ajustes
 
-- **Mi inventario** permite consultar la cantidad restante, la frecuencia y el estado de cada receta. Toca un medicamento para modificarlo, finalizar la receta o restablecerla.
+- **Mi inventario** permite consultar la cantidad restante, la frecuencia y el estado de cada receta. Toca un medicamento para modificarlo, finalizar la receta o restablecerla. Editar las existencias de una receta finalizada conserva su estado.
 - **Stock bajo** aparece cuando queda un 20 % o menos de la cantidad inicial estimada de un medicamento activo. La aplicación estima esa cantidad sumando al stock actual las tomas confirmadas multiplicadas por la dosis actual.
 - **Ajustes** permite cambiar el tamaño de letra de la tarjeta de próxima toma, activar o desactivar los avisos y borrar los datos locales previa confirmación.
 
@@ -58,6 +58,10 @@ Para generar una APK de depuración desde la raíz del proyecto, usa el Gradle W
 | macOS o Linux | `sh gradlew :app:assembleDebug` |
 
 La APK se genera en `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Pruebas
+
+Desde PowerShell, ejecuta `.\gradlew.bat :app:testDebugUnitTest` para comprobar los cálculos y la validación. Con un emulador de pruebas conectado, ejecuta `.\gradlew.bat :app:connectedDebugAndroidTest` para comprobar el formulario y las operaciones de SQLite. Usa un emulador sin datos personales, ya que Gradle instala y desinstala la aplicación durante las pruebas.
 
 ## Estructura del código
 
