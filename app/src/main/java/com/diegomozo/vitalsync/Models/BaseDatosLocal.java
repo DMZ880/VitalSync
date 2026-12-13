@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class BaseDatosLocal extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "vitalsync.db";
-    private static final int VERSION_BD = 6;
+    private static final int VERSION_BD = 7;
     private final Context contexto;
 
     public BaseDatosLocal(Context context) {
@@ -27,6 +27,7 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
         horario(db);
         modos(db);
         omisiones(db);
+        avisos(db);
     }
 
     @Override
@@ -57,6 +58,23 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
         }
         if (oldVersion < 5 && newVersion >= 5) modos(db);
         if (oldVersion < 6 && newVersion >= 6) omisiones(db);
+        if (oldVersion < 7 && newVersion >= 7) avisos(db);
+    }
+
+    private void avisos(SQLiteDatabase db) {
+        // La cita del aviso es (idMedicamento, revision, avisada).
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN pospuesta INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN tokenAviso TEXT");
+        db.execSQL("CREATE TRIGGER invalidar_aviso AFTER UPDATE ON Medicamento WHEN " +
+                "NEW.activo<>1 OR NEW.archivado<>0 OR NEW.stockTotal<NEW.dosis OR " +
+                "NEW.revision<>OLD.revision OR NEW.nombre IS NOT OLD.nombre OR " +
+                "NEW.formato IS NOT OLD.formato OR NEW.dosis IS NOT OLD.dosis OR " +
+                "NEW.frecuenciaHoras<>OLD.frecuenciaHoras BEGIN " +
+                "UPDATE Medicamento SET pospuesta=0, tokenAviso=NULL WHERE idMedicamento=NEW.idMedicamento " +
+                "AND (pospuesta<>0 OR tokenAviso IS NOT NULL); END");
+        db.execSQL("CREATE TRIGGER resolver_aviso AFTER UPDATE OF estado ON Toma WHEN NEW.estado<>'Pendiente' BEGIN " +
+                "UPDATE Medicamento SET pospuesta=0, tokenAviso=NULL WHERE idMedicamento=NEW.idMedicamento " +
+                "AND revision=NEW.revision AND avisada=NEW.programada; END");
     }
 
     private void omisiones(SQLiteDatabase db) {

@@ -7,17 +7,26 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.app.KeyguardManager;
+import android.util.Log;
+import com.diegomozo.vitalsync.Models.Aviso;
 
 import com.diegomozo.vitalsync.Controllers.MedicamentoController;
 import com.diegomozo.vitalsync.Models.Medicamento;
 
 final class Recordatorios {
+    // Serializa la interacción con Android. La integridad de cada escritura reside en SQLite.
+    static final Object TURNO = new Object();
+    static final String POSPUESTA = "com.diegomozo.vitalsync.POSPUESTA";
+    static final java.util.concurrent.Executor COLA = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final MedicamentoController datos;
     private final Context context;
     private final SharedPreferences prefs;
     private final AlarmManager alarmas;
 
     Recordatorios(Context context) {
         this.context = context.getApplicationContext();
+        datos = new MedicamentoController(this.context);
         prefs = context.getSharedPreferences("VitalSyncPrefs", Context.MODE_PRIVATE);
         alarmas = context.getSystemService(AlarmManager.class);
     }
@@ -29,66 +38,147 @@ final class Recordatorios {
     }
 
     void sincronizarTodos() {
-        // Eliminar las claves antiguas solo después de abrir la base ya migrada.
-        SharedPreferences.Editor limpieza = prefs.edit();
-        for (Medicamento m : new MedicamentoController(context).obtenerMedicamentos()) {
-            limpieza.remove("prox_toma_" + m.getIdMedicamento());
-            actualizar(m, false);
+        synchronized (TURNO) {
+            try {
+                SharedPreferences.Editor limpieza = prefs.edit();
+                for (Medicamento m : datos.obtenerMedicamentos()) {
+                    limpieza.remove("prox_toma_" + m.getIdMedicamento());
+                    try {
+                        sincronizar(m, false);
+                    } catch (RuntimeException e) {
+                        Log.e("VitalSync", "Error de sincronización", e);
+                    }
+                }
+                limpieza.apply();
+            } catch (RuntimeException e) {
+                Log.e("VitalSync", "No se pudieron leer los avisos", e);
+            }
         }
-        limpieza.apply();
     }
 
     void eliminar(int id) {
-        cancelar(id);
-        prefs.edit().remove("prox_toma_" + id).apply();
+        synchronized (TURNO) {
+            try {
+                datos.invalidarAviso(id);
+                cancelar(id);
+                prefs.edit().remove("prox_toma_" + id).apply();
+            } catch (RuntimeException e) {
+                Log.e("VitalSync", "No se pudo cancelar el aviso", e);
+            }
+        }
     }
 
     private void cancelar(int id) {
-        PendingIntent aviso = PendingIntent.getBroadcast(context, id, new Intent(context, Alarma.class),
+        cancelarAlarma(id, null);
+        cancelarAlarma(id, POSPUESTA);
+        context.getSystemService(NotificationManager.class).cancel(id);
+    }
+
+    private void cancelarAlarma(int id, String accion) {
+        PendingIntent aviso = PendingIntent.getBroadcast(context, id, new Intent(context, Alarma.class).setAction(accion),
                 PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
         if (aviso != null) {
             alarmas.cancel(aviso);
             aviso.cancel();
         }
-        context.getSystemService(NotificationManager.class).cancel(id);
     }
 
     void actualizar(Medicamento m, boolean reiniciar) {
-        actualizar(m, reiniciar, false);
+        synchronized (TURNO) {
+            try {
+                int id = m.getIdMedicamento();
+                if (reiniciar) cancelar(id);
+                Medicamento actual = datos.obtenerMedicamentoPorId(id);
+                sincronizar(actual == null ? m : actual, false);
+            } catch (RuntimeException e) {
+                Log.e("VitalSync", "No se pudo sincronizar el medicamento", e);
+            }
+        }
     }
 
-    private void actualizar(Medicamento m, boolean reiniciar, boolean entregadaPorAndroid) {
+    private boolean habilitado() {
+        return prefs.getBoolean("notificacionesActivas", true) && Alarma.permitida(context);
+    }
+
+    private void sincronizar(Medicamento m, boolean directa) {
         int id = m.getIdMedicamento();
         if (!tieneToma(m)) {
             eliminar(id);
             return;
         }
         long ahora = System.currentTimeMillis();
-        if (reiniciar) cancelar(id);
-        boolean activas = prefs.getBoolean("notificacionesActivas", true);
-        long hora = m.getProxima();
-        if (hora <= ahora) {
-            MedicamentoController datos = new MedicamentoController(context);
-            if (datos.vencer(m, ahora)) {
-                Medicamento actual = datos.obtenerMedicamentoPorId(id);
-                if (actual.esFijo()) actualizar(actual, false);
-                // Una recuperación tras varias citas no debe generar una ráfaga.
-                // Si Android retrasó la entrega, mantener el aviso incluso fuera de la ventana.
-                if (activas && (entregadaPorAndroid || ahora - actual.getAvisada() < 3600000L)) {
-                    Alarma.mostrar(context, actual);
-                }
-            }
-            if (!activas) cancelar(id);
+        boolean vencida = m.getProxima() <= ahora && datos.vencer(m, ahora);
+        if (vencida) m = datos.obtenerMedicamentoPorId(id);
+        if (!tieneToma(m) || !prefs.getBoolean("notificacionesActivas", true)) {
+            eliminar(id);
             return;
         }
-        if (!activas) {
-            cancelar(id);
-            return;
+        // La ordinaria permanece armada aunque falle o se retrase el aviso adicional.
+        try {
+            if (m.getProxima() > ahora && m.getProxima() != m.getAvisada())
+                programar(m, false);
+            else cancelarAlarma(id, null);
+        } finally {
+            // Aunque falle el rearme, intentar entregar lo que ya ha vencido.
+            sincronizarAviso(m, ahora, vencida, directa);
         }
+    }
 
+    private void sincronizarAviso(Medicamento m, long ahora, boolean vencida, boolean directa) {
+        int id = m.getIdMedicamento();
+
+        if (!Alarma.permitida(context)) {
+            datos.invalidarAviso(id);
+            cancelarAlarma(id, POSPUESTA);
+            context.getSystemService(NotificationManager.class).cancel(id);
+            return;
+        }
+        if (m.getPospuesta() == 0) {
+            cancelarAlarma(id, POSPUESTA);
+            if (vencida && (directa || ahora - m.getAvisada() < 3600000L)) {
+                publicar(m, false);
+            } else if (vencida || m.getTokenAviso() == null) {
+                context.getSystemService(NotificationManager.class).cancel(id);
+            }
+            return;
+        }
+        if (m.getPospuesta() > ahora) {
+            programar(m, true);
+            retirar(m, m.getAvisada(), m.getRevision(), m.getTokenAviso());
+            return;
+        }
+        // Una sola recuperación explícita, incluso fuera de la ventana ordinaria.
+        Aviso a = identidad(m);
+        String nuevo = java.util.UUID.randomUUID().toString();
+        if (datos.cambiarEntrega(a, m.getPospuesta(), 0, nuevo)) {
+            try {
+                cancelarAlarma(id, POSPUESTA);
+                publicar(datos.obtenerMedicamentoPorId(id), true);
+            } catch (RuntimeException e) {
+                datos.cambiarEntrega(new Aviso(id, a.revision, a.hora, a.fila, nuevo), 0, m.getPospuesta(), a.token);
+                throw e;
+            }
+        }
+    }
+
+    private Aviso identidad(Medicamento m) {
+        return new Aviso(m.getIdMedicamento(), m.getRevision(), m.getAvisada(),
+                datos.filaAviso(m), m.getTokenAviso());
+    }
+
+    private void publicar(Medicamento m, boolean pospuesta) {
+        if (m == null) return;
+        Aviso a = identidad(m);
+        if (a.vigente(m, System.currentTimeMillis())) Alarma.mostrar(context, m, a, pospuesta);
+    }
+
+    private void programar(Medicamento m, boolean pospuesta) {
+        int id = m.getIdMedicamento();
+        long hora = pospuesta ? m.getPospuesta() : m.getProxima();
         Intent intent = new Intent(context, Alarma.class).putExtra("id", id).putExtra("hora", hora)
                 .putExtra("revision", m.getRevision());
-        // El id identifica el mismo PendingIntent aunque cambie la hora.
+        if (pospuesta) intent.setAction(POSPUESTA).putExtra("token", m.getTokenAviso());
+        // Solo las alarmas reutilizan el identificador de su ranura, nunca las acciones.
         PendingIntent aviso = PendingIntent.getBroadcast(context, id, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmas.canScheduleExactAlarms()) {
@@ -102,13 +192,57 @@ final class Recordatorios {
         alarmas.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, hora, aviso);
     }
 
+    boolean bloqueado() {
+        KeyguardManager bloqueo = context.getSystemService(KeyguardManager.class);
+        return bloqueo.isKeyguardLocked() || bloqueo.isDeviceLocked();
+    }
+
+    static final String COINCIDENCIA = "El aplazamiento alcanzaría la siguiente toma. Elige menos minutos.";
+
+    String posponer(Aviso a, int minutos, long seleccion) {
+        synchronized (TURNO) {
+            Medicamento m = datos.obtenerMedicamentoPorId(a.id);
+            if (bloqueado() || !habilitado() || !a.vigente(m, System.currentTimeMillis()))
+                return "El aviso ya no está disponible. Revisa Inicio.";
+            long destino = Aviso.entrega(seleccion, minutos, m);
+            if (destino == 0) return COINCIDENCIA;
+            if (!datos.cambiarEntrega(a, 0, destino, a.token)) return "La cita ha cambiado. Revisa Inicio.";
+            try {
+                programar(m.aviso(a.token, destino), true);
+            } catch (RuntimeException e) {
+                datos.cambiarEntrega(a, destino, 0, a.token);
+                Log.e("VitalSync", "No se pudo aplazar", e);
+                return "No se pudo programar el aviso. Revisa Inicio.";
+            }
+            retirar(m, a.hora, a.revision, a.token);
+            return "Recordatorio pospuesto hasta las " + Alarma.hora(destino);
+        }
+    }
+
+    private void retirar(Medicamento m, long hora, int revision, String token) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification aviso : nm.getActiveNotifications()) {
+            if (aviso.getId() != m.getIdMedicamento()) continue;
+            android.os.Bundle extras = aviso.getNotification().extras;
+            if (extras.getLong("avisoHora", m.getAvisada()) == hora
+                    && extras.getInt("avisoRevision", m.getRevision()) == revision
+                    && (token == null || token.equals(extras.getString("token")))) nm.cancel(aviso.getId());
+        }
+    }
+
     enum Accion { CONFIRMAR, OMITIR }
     enum Resultado { OBSOLETA, GUARDADA, FALTA_SINCRONIZAR }
 
     // Entrada común para Inicio y futuros receptores. La cita original identifica la acción.
     Resultado resolver(Medicamento m, long programada, int revision, long pendiente,
                        Accion accion, String texto, long siguienteAviso) {
-        MedicamentoController datos = new MedicamentoController(context);
+        synchronized (TURNO) {
+            return resolverEnTurno(m, programada, revision, pendiente, accion, texto, siguienteAviso);
+        }
+    }
+
+    private Resultado resolverEnTurno(Medicamento m, long programada, int revision, long pendiente,
+                                       Accion accion, String texto, long siguienteAviso) {
         if (pendiente == 0 && revision != m.getRevision()) return Resultado.OBSOLETA;
         boolean guardada = accion == Accion.OMITIR
                 ? datos.omitirToma(m, programada, pendiente, texto, siguienteAviso)
@@ -117,16 +251,9 @@ final class Recordatorios {
 
         int id = m.getIdMedicamento();
         try {
-            NotificationManager nm = context.getSystemService(NotificationManager.class);
-            for (android.service.notification.StatusBarNotification aviso : nm.getActiveNotifications()) {
-                if (aviso.getId() != id) continue;
-                android.os.Bundle extras = aviso.getNotification().extras;
-                // Los avisos de v5 no incluían la identidad en la notificación visible.
-                if (extras.getLong("avisoHora", m.getAvisada()) == programada
-                        && extras.getInt("avisoRevision", m.getRevision()) == revision) nm.cancel(id);
-            }
+            retirar(m, programada, revision, null);
             Medicamento actual = datos.obtenerMedicamentoPorId(id);
-            if (actual != null) actualizar(actual, false);
+            if (actual != null) sincronizar(actual, false);
         } catch (RuntimeException error) {
             android.util.Log.e("VitalSync", "Error al sincronizar los avisos", error);
             return Resultado.FALTA_SINCRONIZAR;
@@ -134,8 +261,16 @@ final class Recordatorios {
         return Resultado.GUARDADA;
     }
 
-    void recibir(int id, long hora, int revision) {
-        Medicamento m = new MedicamentoController(context).obtenerMedicamentoPorId(id);
-        if (m != null && m.getProxima() == hora && m.getRevision() == revision) actualizar(m, false, true);
+    void recibir(Intent intent) {
+        synchronized (TURNO) {
+            Medicamento m = datos.obtenerMedicamentoPorId(intent.getIntExtra("id", -1));
+            if (m == null || m.getRevision() != intent.getIntExtra("revision", -1)) return;
+            long hora = intent.getLongExtra("hora", 0);
+            boolean extra = POSPUESTA.equals(intent.getAction());
+            if (extra && (hora != m.getPospuesta() || m.getTokenAviso() == null
+                    || !m.getTokenAviso().equals(intent.getStringExtra("token")))) return;
+            if (!extra && hora != m.getProxima()) return;
+            sincronizar(m, true);
+        }
     }
 }

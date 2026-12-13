@@ -1,6 +1,7 @@
 package com.diegomozo.vitalsync;
 
 import com.diegomozo.vitalsync.Models.Medicamento;
+import com.diegomozo.vitalsync.Models.Aviso;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -16,26 +17,63 @@ import androidx.core.app.NotificationCompat;
 public class Alarma extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        Recordatorios recordatorios = new Recordatorios(context);
-        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
-                || Intent.ACTION_TIME_CHANGED.equals(intent.getAction())
-                || Intent.ACTION_TIMEZONE_CHANGED.equals(intent.getAction())
-                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())
-                || android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(intent.getAction())) {
-            recordatorios.sincronizarTodos();
-            return;
-        }
-        int id = intent.getIntExtra("id", -1);
-        recordatorios.recibir(id, intent.getLongExtra("hora", 0), intent.getIntExtra("revision", 0));
+        PendingResult pendiente = goAsync();
+        Recordatorios.COLA.execute(() -> {
+            try {
+                Recordatorios recordatorios = new Recordatorios(context);
+                if (intent.hasExtra("id")) recordatorios.recibir(intent);
+                else recordatorios.sincronizarTodos();
+                cambios();
+            } catch (RuntimeException e) {
+                android.util.Log.e("VitalSync", "Error de entrega", e);
+            } finally {
+                pendiente.finish();
+            }
+        });
     }
 
-    static void mostrar(Context context, Medicamento m) {
+    static final androidx.lifecycle.MutableLiveData<Long> CAMBIOS = new androidx.lifecycle.MutableLiveData<>();
+
+    static void cambios() {
+        CAMBIOS.postValue(System.currentTimeMillis());
+    }
+
+    private static final String CANAL = "vitalsync_alarma_fuerte";
+
+    static boolean permitida(Context contexto) {
+        NotificationManager nm = contexto.getSystemService(NotificationManager.class);
+        if (!nm.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel canal = nm.getNotificationChannel(CANAL);
+            if (canal != null && canal.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        return true;
+    }
+
+    static String hora(long destino) {
+        String patron = android.text.format.DateUtils.isToday(destino) ? "HH:mm" : "HH:mm · dd/MM";
+        return new java.text.SimpleDateFormat(patron, java.util.Locale.ROOT).format(destino);
+    }
+
+    static Intent accion(Context context, Class<?> clase, Aviso a) {
+        return new Intent(context, clase)
+                .setData(Uri.parse("vitalsync://aviso/" + a.id + "/" + a.revision + "/" + a.hora + "/" + a.token))
+                .putExtra("avisoId", a.id).putExtra("avisoRevision", a.revision)
+                .putExtra("avisoHora", a.hora).putExtra("fila", a.fila).putExtra("token", a.token);
+    }
+
+    static Aviso leer(Intent i) {
+        return new Aviso(i.getIntExtra("avisoId", -1), i.getIntExtra("avisoRevision", -1),
+                i.getLongExtra("avisoHora", 0), i.getLongExtra("fila", -1), i.getStringExtra("token"));
+    }
+
+    static void mostrar(Context context, Medicamento m, Aviso a, boolean pospuesta) {
         int id = m.getIdMedicamento();
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
 
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        String channelId = "vitalsync_alarma_fuerte";
+        String channelId = CANAL;
 
         Uri sonidoAlarma = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         if (sonidoAlarma == null) {
@@ -54,26 +92,34 @@ public class Alarma extends BroadcastReceiver {
             nm.createNotificationChannel(channel);
         }
 
-        Intent i = new Intent(context, MainActivity.class)
-                .putExtra("avisoRevision", m.getRevision())
-                .putExtra("avisoId", id).putExtra("avisoHora", m.getAvisada());
+        Intent i = accion(context, MainActivity.class, a);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pi = PendingIntent.getActivity(context, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pi = PendingIntent.getActivity(context, id, i, PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent aplazar = PendingIntent.getActivity(context, id,
+                accion(context, PosponerActivity.class, a).putExtra("nombre", m.getNombre()), PendingIntent.FLAG_IMMUTABLE);
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("VitalSync: ¡Hora de tu medicación!")
-                .setContentText(m.getNombre() + " · " +
-                        new java.text.SimpleDateFormat("HH:mm · dd/MM", java.util.Locale.ROOT).format(m.getAvisada()))
+        String detalle = m.getNombre() + " · " + MainActivity.formatearDosis(m.getDosis(), m.getFormato());
+        String original = "Programada para " + new java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm",
+                java.util.Locale.ROOT).format(a.hora);
+        android.app.Notification publica = new NotificationCompat.Builder(context, CANAL)
+                .setSmallIcon(R.drawable.ic_pill).setContentTitle("VitalSync")
+                .setContentText("Tienes un recordatorio").build();
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CANAL)
+                .setSmallIcon(R.drawable.ic_pill)
+                .setColor(context.getColor(R.color.accent))
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publica)
+                .setContentTitle(pospuesta ? "Recordatorio pospuesto" : "¡Hora de tu medicación!")
+                .setContentText(detalle + " · " + original)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(detalle + "\n" + original))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setSound(sonidoAlarma)
                 .setContentIntent(pi)
+                .addAction(new NotificationCompat.Action.Builder(R.drawable.ic_clock, "Posponer", aplazar)
+                        .setAuthenticationRequired(true).build())
                 .setAutoCancel(true);
 
-        android.os.Bundle cita = new android.os.Bundle();
-        cita.putLong("avisoHora", m.getAvisada());
-        cita.putInt("avisoRevision", m.getRevision());
-        nm.notify(id, builder.addExtras(cita).build());
+        nm.notify(id, builder.addExtras(i.getExtras()).build());
     }
 }

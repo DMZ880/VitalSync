@@ -70,6 +70,18 @@
                 android:textSize="16sp"
                 android:fontFamily="sans-serif-medium"/>
             <TextView
+                android:id="@+id/aplazamiento"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:drawableStart="@drawable/ic_clock"
+                android:drawableTint="@color/ink"
+                android:drawablePadding="6dp"
+                android:gravity="center_vertical"
+                android:textColor="@color/ink"
+                android:textSize="14sp"
+                android:visibility="gone"/>
+            <TextView
                 android:id="@+id/contadorPendientes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

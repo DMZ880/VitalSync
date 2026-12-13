@@ -8,6 +8,18 @@ public class Medicamento {
     private float stockTotal;
     private int frecuenciaHoras;
     private int activo;
+    private String tokenAviso;
+    private long pospuesta;
+
+    public Medicamento aviso(String token, long entrega) {
+        tokenAviso = token;
+        pospuesta = entrega;
+        return this;
+    }
+
+    public String getTokenAviso() { return tokenAviso; }
+    public long getPospuesta() { return pospuesta; }
+
     private boolean fijo;
     private String zona;
     private int revision;

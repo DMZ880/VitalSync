@@ -86,6 +86,9 @@ public class MainActivity extends Pantalla {
         }
 
         controller = new MedicamentoController(this);
+        Alarma.CAMBIOS.observe(this, cambio -> {
+            if (visible) recargarSeleccion();
+        });
         lvInventario = findViewById(R.id.lvInventario);
         inventario = savedInstanceState != null ? savedInstanceState.getBoolean("inventario")
                 : getIntent().getBooleanExtra("inventario", false);
@@ -143,7 +146,12 @@ public class MainActivity extends Pantalla {
         super.onResume();
         visible = true;
         new Recordatorios(this).sincronizarTodos();
-        cargarUI();
+        recargarSeleccion();
+    }
+
+    private void recargarSeleccion() {
+        cargarUI(tomasProgramadas == null || tomasProgramadas.isEmpty()
+                ? null : tomasProgramadas.get(indiceTomaActual));
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -350,6 +358,7 @@ public class MainActivity extends Pantalla {
         for (Medicamento m : lista) {
             if (Recordatorios.tieneToma(m)) {
                 activos.put(m.getIdMedicamento(), m);
+                if (m.getPospuesta() > ahora) siguienteCambio = Math.min(siguienteCambio, m.getPospuesta());
                 if (m.getProxima() > ahora) {
                     siguienteCambio = Math.min(siguienteCambio, m.getProxima());
                 } else if (m.getProxima() > 0 && m.getProxima() != m.getAvisada()) {
@@ -462,6 +471,14 @@ public class MainActivity extends Pantalla {
         tiempo.setTextColor(color);
         tvProximaToma.setTextSize(18 + tamanoExtra);
 
+        TextView aplazamiento = dashboard.findViewById(R.id.aplazamiento);
+        aplazamiento.setVisibility(View.GONE);
+        if (actual != null && actual.revision == actual.medicamento.getRevision()
+                && actual.tiempo == actual.medicamento.getAvisada() && actual.medicamento.getPospuesta() > ahora) {
+            aplazamiento.setText("Aviso pospuesto hasta las " + Alarma.hora(actual.medicamento.getPospuesta()));
+            aplazamiento.setVisibility(View.VISIBLE);
+        }
+
         int vencidas = 0;
         for (TomaProgramada cita : tomasProgramadas) {
             if (cita.tiempo > ahora) break;
@@ -487,7 +504,7 @@ public class MainActivity extends Pantalla {
         if (visible) reloj.postDelayed(refrescar, Math.max(1, cambio - System.currentTimeMillis()));
     }
 
-    private String formatearDosis(float dosis, String formato) {
+    static String formatearDosis(float dosis, String formato) {
         String cantidad = (dosis == (long) dosis) ? String.format(java.util.Locale.getDefault(), "%d", (long) dosis) : String.format(java.util.Locale.getDefault(), "%s", dosis);
         if (formato.toLowerCase().contains("pastilla")) {
             return dosis == 1f ? cantidad + " pastilla" : cantidad + " pastillas";

@@ -1,6 +1,8 @@
 package com.diegomozo.vitalsync.Controllers;
 
 import android.content.ContentValues;
+import com.diegomozo.vitalsync.Models.Aviso;
+import java.util.UUID;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -85,6 +87,7 @@ public class MedicamentoController {
                 c.getInt(c.getColumnIndexOrThrow("frecuenciaHoras")), c.getInt(c.getColumnIndexOrThrow("activo")))
                 .horario(c.getLong(c.getColumnIndexOrThrow("primera")), c.getLong(c.getColumnIndexOrThrow("proxima")),
                         c.getLong(c.getColumnIndexOrThrow("avisada")))
+                .aviso(c.getString(c.getColumnIndexOrThrow("tokenAviso")), c.getLong(c.getColumnIndexOrThrow("pospuesta")))
                 .modo(c.getInt(c.getColumnIndexOrThrow("fijo")) == 1, c.getString(c.getColumnIndexOrThrow("zona")),
                         c.getInt(c.getColumnIndexOrThrow("revision")));
     }
@@ -112,6 +115,8 @@ public class MedicamentoController {
                     values.put("proxima", siguiente);
                 }
                 values.put("avisada", hora);
+                values.put("pospuesta", 0);
+                values.put("tokenAviso", UUID.randomUUID().toString());
                 if (db.update("Medicamento", values,
                         "idMedicamento=? AND revision=? AND proxima=? AND avisada<>proxima AND activo=1 AND stockTotal>=dosis",
                         new String[]{String.valueOf(m.getIdMedicamento()), String.valueOf(m.getRevision()),
@@ -121,6 +126,40 @@ public class MedicamentoController {
             } finally {
                 db.endTransaction();
             }
+        }
+    }
+
+    public long filaAviso(Medicamento m) {
+        if (!m.esFijo()) return 0;
+        try (SQLiteDatabase db = dbHelper.getReadableDatabase();
+             Cursor c = db.rawQuery("SELECT idToma FROM Toma WHERE idMedicamento=? AND revision=? " +
+                     "AND programada=? AND estado='Pendiente'", new String[]{String.valueOf(m.getIdMedicamento()),
+                     String.valueOf(m.getRevision()), String.valueOf(m.getAvisada())})) {
+            return c.moveToFirst() ? c.getLong(0) : -1;
+        }
+    }
+
+    public void invalidarAviso(int id) {
+        try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
+            db.execSQL("UPDATE Medicamento SET pospuesta=0,tokenAviso=NULL WHERE idMedicamento=? " +
+                    "AND (tokenAviso IS NOT NULL OR pospuesta<>0)", new Object[]{id});
+        }
+    }
+
+    // Comparar y sustituir dentro de una única sentencia. La fila relativa aún no existe.
+    public boolean cambiarEntrega(Aviso a, long anterior, long entrega, String token) {
+        ContentValues cambios = new ContentValues();
+        cambios.put("pospuesta", entrega);
+        cambios.put("tokenAviso", token);
+        long limite = Math.max(System.currentTimeMillis(), entrega);
+        try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
+            return db.update("Medicamento", cambios, "idMedicamento=? AND revision=? AND avisada=? " +
+                    "AND tokenAviso=? AND pospuesta=? AND activo=1 AND archivado=0 AND stockTotal>=dosis AND dosis>0 " +
+                    "AND ((fijo=0 AND proxima=avisada AND ?='0') OR (fijo=1 AND proxima>? AND EXISTS " +
+                    "(SELECT 1 FROM Toma t WHERE t.idToma=? AND t.idMedicamento=Medicamento.idMedicamento " +
+                    "AND t.revision=Medicamento.revision AND t.programada=Medicamento.avisada AND t.estado='Pendiente')))",
+                    new String[]{"" + a.id, "" + a.revision, "" + a.hora, a.token, "" + anterior,
+                            "" + a.fila, "" + limite, "" + a.fila}) == 1;
         }
     }
 
