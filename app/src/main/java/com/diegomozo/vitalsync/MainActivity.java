@@ -228,11 +228,7 @@ public class MainActivity extends Pantalla {
 
         for (Medicamento m : lista) {
             if (Recordatorios.tieneToma(m)) {
-                long prox = prefs.getLong("prox_toma_" + m.getIdMedicamento(), 0);
-                if (prox == 0) {
-                    prox = System.currentTimeMillis() + ((long) m.getFrecuenciaHoras() * 3600000);
-                }
-                tomasProgramadas.add(new TomaProgramada(m, prox));
+                tomasProgramadas.add(new TomaProgramada(m, m.getProxima()));
             }
         }
 

@@ -55,14 +55,9 @@ final class Recordatorios {
             eliminar(id);
             return;
         }
-        String clave = "prox_toma_" + id;
-        long hora = prefs.getLong(clave, 0);
+        long hora = m.getProxima();
         long ahora = System.currentTimeMillis();
-        if (reiniciar || hora == 0) {
-            hora = ahora + m.getFrecuenciaHoras() * 3600000L;
-            prefs.edit().putLong(clave, hora).apply();
-            context.getSystemService(NotificationManager.class).cancel(id);
-        }
+        if (reiniciar) cancelar(id);
         if (!prefs.getBoolean("notificacionesActivas", true)) {
             cancelar(id);
             return;
@@ -88,6 +83,6 @@ final class Recordatorios {
     boolean vigente(int id, long hora) {
         return hora > 0 && hora <= System.currentTimeMillis()
                 && prefs.getBoolean("notificacionesActivas", true)
-                && prefs.getLong("prox_toma_" + id, 0) == hora;
+                && new MedicamentoController(context).marcarAvisada(id, hora);
     }
 }

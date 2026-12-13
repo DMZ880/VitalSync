@@ -149,6 +149,33 @@
                     android:inputType="numberDecimal"
                     android:digits="0123456789,."/>
             </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_panel"
+                android:padding="16dp"
+                android:layout_marginTop="14dp">
+                <TextView
+                    android:id="@+id/inicio"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/accent"
+                    android:textSize="18sp"
+                    android:fontFamily="sans-serif-medium"/>
+                <Button
+                    android:id="@+id/elegirHora"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:layout_marginTop="8dp"/>
+                <TextView
+                    android:id="@+id/prevision"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="@color/muted"/>
+            </LinearLayout>
             <Button
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

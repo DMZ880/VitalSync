@@ -8,6 +8,18 @@ public class Medicamento {
     private float stockTotal;
     private int frecuenciaHoras;
     private int activo;
+    private long primera, proxima, avisada;
+
+    public Medicamento horario(long inicio, long siguiente, long ultimoAviso) {
+        primera = inicio;
+        proxima = siguiente;
+        avisada = ultimoAviso;
+        return this;
+    }
+
+    public long getPrimera() { return primera; }
+    public long getProxima() { return proxima; }
+    public long getAvisada() { return avisada; }
 
     public Medicamento(int idMedicamento, String nombre, float dosis, String formato, float stockTotal, int frecuenciaHoras, int activo) {
         this.idMedicamento = idMedicamento;

@@ -7,7 +7,8 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class BaseDatosLocal extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "vitalsync.db";
-    private static final int VERSION_BD = 3;
+    private static final int VERSION_BD = 4;
+    private final Context contexto;
 
     public BaseDatosLocal(Context context) {
         this(context, NOMBRE_BD);
@@ -15,6 +16,7 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
 
     public BaseDatosLocal(Context context, String nombre) {
         super(context, nombre, null, VERSION_BD);
+        contexto = context.getApplicationContext();
     }
 
     @Override
@@ -22,6 +24,7 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE Medicamento (idMedicamento INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, dosis REAL, formato TEXT, stockTotal REAL, frecuenciaHoras INTEGER NOT NULL, activo INTEGER DEFAULT 1, archivado INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE Toma (idToma INTEGER PRIMARY KEY AUTOINCREMENT, idMedicamento INTEGER, fechaHoraReal DATETIME, estado TEXT, notaClinica TEXT, FOREIGN KEY(idMedicamento) REFERENCES Medicamento(idMedicamento))");
         db.execSQL("CREATE TABLE Alarma (idAlarma INTEGER PRIMARY KEY AUTOINCREMENT, idMedicamento INTEGER, horaProgramada DATETIME, activa INTEGER, FOREIGN KEY(idMedicamento) REFERENCES Medicamento(idMedicamento))");
+        horario(db);
     }
 
     @Override
@@ -34,5 +37,28 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
         if (oldVersion < 3) {
             db.execSQL("ALTER TABLE Medicamento ADD COLUMN archivado INTEGER NOT NULL DEFAULT 0");
         }
+
+        if (oldVersion < 4 && newVersion >= 4) {
+            horario(db);
+            // SQLiteOpenHelper envuelve toda la migración en una transacción.
+            android.content.SharedPreferences prefs = contexto.getSharedPreferences("VitalSyncPrefs", Context.MODE_PRIVATE);
+            try (android.database.Cursor filas = db.rawQuery("SELECT idMedicamento, frecuenciaHoras FROM Medicamento", null)) {
+                long ahora = System.currentTimeMillis();
+                while (filas.moveToNext()) {
+                    int id = filas.getInt(0);
+                    long hora = prefs.getLong("prox_toma_" + id, 0);
+                    if (hora <= 0) hora = ahora + filas.getInt(1) * 3600000L;
+                    db.execSQL("UPDATE Medicamento SET proxima=? WHERE idMedicamento=?", new Object[]{hora, id});
+                }
+            }
+        }
+    }
+
+    private void horario(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN primera INTEGER");
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN proxima INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN avisada INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("ALTER TABLE Toma ADD COLUMN programada INTEGER");
+        db.execSQL("CREATE UNIQUE INDEX toma_unica ON Toma(idMedicamento, programada)");
     }
 }

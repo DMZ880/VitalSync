@@ -1,6 +1,11 @@
 package com.diegomozo.vitalsync;
 
 import android.os.Bundle;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
+import java.util.Calendar;
+import java.text.SimpleDateFormat;
+import java.util.Locale;
 import android.widget.TextView;
 import com.diegomozo.vitalsync.Models.Cantidades;
 import android.widget.ArrayAdapter;
@@ -20,6 +25,10 @@ public class SegundoActivity extends Pantalla {
     private Button btnGuardar;
     private ImageView btnVolver;
     private MedicamentoController controller;
+    private Medicamento original;
+    private long seleccion;
+    private Button elegir;
+    private TextView prevision;
     private int idModificar = -1;
 
     @Override
@@ -50,6 +59,7 @@ public class SegundoActivity extends Pantalla {
                 finish();
                 return;
             } else {
+                original = m;
                 TextView titulo = findViewById(R.id.tituloMedicamento);
                 titulo.setText("Editar medicamento");
                 btnGuardar.setText("Guardar cambios");
@@ -66,8 +76,56 @@ public class SegundoActivity extends Pantalla {
             }
         }
 
+        elegir = findViewById(R.id.elegirHora);
+        prevision = findViewById(R.id.prevision);
+        TextView inicio = findViewById(R.id.inicio);
+        inicio.setText(original == null ? "Primera toma" : "Próxima toma");
+        seleccion = original == null ? propuesta() : original.getProxima();
+        if (savedInstanceState != null) seleccion = savedInstanceState.getLong("seleccion", seleccion);
+        elegir.setOnClickListener(v -> elegirFecha());
+        mostrarHorario();
         btnVolver.setOnClickListener(v -> finish());
         btnGuardar.setOnClickListener(v -> guardarDatos());
+    }
+
+    private static long propuesta() {
+        return (System.currentTimeMillis() / 60000 + 60) * 60000;
+    }
+
+    private static String fecha(long instante) {
+        return new SimpleDateFormat("dd/MM/yyyy · HH:mm", Locale.ROOT).format(instante);
+    }
+
+    private void mostrarHorario() {
+        elegir.setText(fecha(seleccion) + " · Cambiar");
+        String inicio = original != null && original.getPrimera() > 0
+                ? "Inicio de la pauta actual: " + fecha(original.getPrimera()) + "\n" : "";
+        prevision.setText(inicio + "Android puede retrasar los avisos si no permite alarmas exactas.");
+    }
+
+    private void elegirFecha() {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(seleccion > System.currentTimeMillis() ? seleccion : propuesta());
+        DatePickerDialog fecha = new DatePickerDialog(this, (vista, anio, mes, dia) ->
+                new TimePickerDialog(this, (reloj, hora, minuto) -> {
+                    c.clear();
+                    c.setLenient(false);
+                    c.set(anio, mes, dia, hora, minuto);
+                    try {
+                        seleccion = c.getTimeInMillis();
+                        mostrarHorario();
+                    } catch (IllegalArgumentException ex) {
+                        Toast.makeText(this, "Esa hora no existe en tu zona horaria", Toast.LENGTH_LONG).show();
+                    }
+                }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show(),
+                c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
+        fecha.getDatePicker().setMinDate(System.currentTimeMillis());
+        fecha.show();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle estado) {
+        estado.putLong("seleccion", seleccion);
+        super.onSaveInstanceState(estado);
     }
 
     private void guardarDatos() {
@@ -109,13 +167,18 @@ public class SegundoActivity extends Pantalla {
         String formato = spFormato.getSelectedItem().toString();
         Medicamento med = new Medicamento(idModificar, nombre, dosis, formato, stock, frecuencia, 1);
         boolean editar = idModificar != -1;
+        boolean reiniciar = !editar || seleccion != original.getProxima()
+                || frecuencia != original.getFrecuenciaHoras();
+        if (reiniciar && seleccion <= System.currentTimeMillis()) {
+            elegir.requestFocus();
+            Toast.makeText(this, "Elige una fecha y hora futuras para iniciar la pauta", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (reiniciar) med.horario(seleccion, seleccion, 0);
         try {
             int idGuardado;
-            boolean reiniciar = true;
             if (editar) {
                 idGuardado = idModificar;
-                Medicamento anterior = controller.obtenerMedicamentoPorId(idModificar);
-                reiniciar = anterior == null || anterior.getFrecuenciaHoras() != frecuencia;
                 if (!controller.actualizarMedicamento(med)) {
                     error(etNombre, "El medicamento ya no existe");
                     return;
