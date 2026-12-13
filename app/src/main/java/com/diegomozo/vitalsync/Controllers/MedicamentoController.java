@@ -126,18 +126,19 @@ public class MedicamentoController {
 
     public static final class Pendiente {
         public final long id, hora;
-        public final int medicamento;
+        public final int medicamento, revision;
         Pendiente(Cursor c) {
             id = c.getLong(0);
             hora = c.getLong(1);
             medicamento = c.getInt(2);
+            revision = c.getInt(3);
         }
     }
 
     public List<Pendiente> pendientes() {
         List<Pendiente> resultado = new ArrayList<>();
         try (SQLiteDatabase db = dbHelper.getReadableDatabase();
-             Cursor c = db.rawQuery("SELECT idToma, programada, idMedicamento FROM Toma WHERE estado='Pendiente'", null)) {
+             Cursor c = db.rawQuery("SELECT idToma, programada, idMedicamento, revision FROM Toma WHERE estado='Pendiente'", null)) {
             while (c.moveToNext()) resultado.add(new Pendiente(c));
         }
         return resultado;
@@ -216,13 +217,23 @@ public class MedicamentoController {
     }
 
     public boolean confirmarToma(Medicamento seleccionado, long hora, long idPendiente, String nota) {
+        return resolver(seleccionado, hora, idPendiente, false, nota, 0);
+    }
+
+    public boolean omitirToma(Medicamento seleccionado, long hora, long idPendiente,
+                              String motivo, long siguienteAviso) {
+        return resolver(seleccionado, hora, idPendiente, true, motivo, siguienteAviso);
+    }
+
+    private boolean resolver(Medicamento seleccionado, long hora, long idPendiente,
+                             boolean omitir, String texto, long siguienteAviso) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         String[] args = {String.valueOf(seleccionado.getIdMedicamento())};
         db.beginTransaction();
         try {
             // El inventario puede haber cambiado mientras estaba abierto el diálogo.
             try (Cursor fila = db.rawQuery("SELECT stockTotal, dosis, nombre, formato, frecuenciaHoras, proxima, revision " +
-                    "FROM Medicamento WHERE idMedicamento=? AND activo=1", args)) {
+                    "FROM Medicamento WHERE idMedicamento=? AND activo=1 AND archivado=0 AND stockTotal>=dosis AND dosis>0", args)) {
                 if (!fila.moveToFirst() || fila.getFloat(0) != seleccionado.getStockTotal()
                         || fila.getFloat(1) != seleccionado.getDosis()
                         || !seleccionado.getNombre().equals(fila.getString(2))
@@ -241,22 +252,37 @@ public class MedicamentoController {
             }
 
             long ahora = System.currentTimeMillis();
-            ContentValues stock = new ContentValues();
+            boolean relativaVigente = idPendiente == 0 && !seleccionado.esFijo();
+            if (omitir && (hora > ahora || (relativaVigente
+                    ? siguienteAviso <= ahora : siguienteAviso != 0))) return false;
+
+            ContentValues cambios = new ContentValues();
             if (idPendiente == 0) {
                 long siguiente = seleccionado.esFijo() ? seleccionado.siguienteFija(hora)
-                        : Pauta.relativa(ahora, seleccionado.getFrecuenciaHoras());
-                stock.put("proxima", siguiente);
-                if (!seleccionado.esFijo()) stock.put("revision", seleccionado.getRevision() + 1);
+                        : omitir ? siguienteAviso : Pauta.relativa(ahora, seleccionado.getFrecuenciaHoras());
+                cambios.put("proxima", siguiente);
+                if (relativaVigente) {
+                    cambios.put("revision", seleccionado.getRevision() + 1);
+                    cambios.put("avisada", 0);
+                }
             }
-            stock.put("stockTotal", Cantidades.descontar(seleccionado.getStockTotal(), seleccionado.getDosis()));
-            if (db.update("Medicamento", stock, "idMedicamento=?", args) != 1) return false;
+            if (!omitir) cambios.put("stockTotal",
+                    Cantidades.descontar(seleccionado.getStockTotal(), seleccionado.getDosis()));
+            if (cambios.size() > 0 && db.update("Medicamento", cambios, "idMedicamento=?", args) != 1)
+                return false;
 
             ContentValues toma = new ContentValues();
             toma.put("idMedicamento", seleccionado.getIdMedicamento());
             toma.put("programada", hora);
-            toma.put("fechaHoraReal", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(ahora)));
-            toma.put("estado", "Confirmada");
-            toma.put("notaClinica", nota);
+            if (omitir) {
+                toma.put("estado", "Omitida");
+                toma.put("omitidaEn", ahora);
+                if (texto != null && !texto.trim().isEmpty()) toma.put("motivoOmision", texto.trim());
+            } else {
+                toma.put("fechaHoraReal", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(ahora)));
+                toma.put("estado", "Confirmada");
+                toma.put("notaClinica", texto);
+            }
             if (idPendiente == 0) {
                 toma.put("revision", seleccionado.getRevision());
                 db.insertOrThrow("Toma", null, toma);
@@ -301,6 +327,29 @@ public class MedicamentoController {
         }
         cursor.close();
         db.close();
+        return lista;
+    }
+
+    public static final class Omision {
+        public final String nombre, motivo;
+        public final long programada, omitidaEn;
+
+        Omision(Cursor c) {
+            nombre = c.getString(0);
+            programada = c.getLong(1);
+            omitidaEn = c.getLong(2);
+            motivo = c.getString(3);
+        }
+    }
+
+    public List<Omision> omisiones() {
+        List<Omision> lista = new ArrayList<>();
+        try (SQLiteDatabase db = dbHelper.getReadableDatabase();
+             Cursor c = db.rawQuery("SELECT m.nombre, t.programada, t.omitidaEn, t.motivoOmision " +
+                     "FROM Toma t JOIN Medicamento m ON t.idMedicamento=m.idMedicamento " +
+                     "WHERE t.estado='Omitida' ORDER BY t.omitidaEn DESC, t.idToma DESC", null)) {
+            while (c.moveToNext()) lista.add(new Omision(c));
+        }
         return lista;
     }
 

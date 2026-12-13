@@ -102,6 +102,37 @@ final class Recordatorios {
         alarmas.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, hora, aviso);
     }
 
+    enum Accion { CONFIRMAR, OMITIR }
+    enum Resultado { OBSOLETA, GUARDADA, FALTA_SINCRONIZAR }
+
+    // Entrada común para Inicio y futuros receptores. La cita original identifica la acción.
+    Resultado resolver(Medicamento m, long programada, int revision, long pendiente,
+                       Accion accion, String texto, long siguienteAviso) {
+        MedicamentoController datos = new MedicamentoController(context);
+        boolean guardada = accion == Accion.OMITIR
+                ? datos.omitirToma(m, programada, pendiente, texto, siguienteAviso)
+                : datos.confirmarToma(m, programada, pendiente, texto);
+        if (!guardada) return Resultado.OBSOLETA;
+
+        int id = m.getIdMedicamento();
+        try {
+            NotificationManager nm = context.getSystemService(NotificationManager.class);
+            for (android.service.notification.StatusBarNotification aviso : nm.getActiveNotifications()) {
+                if (aviso.getId() != id) continue;
+                android.os.Bundle extras = aviso.getNotification().extras;
+                // Los avisos de v5 no incluían la identidad en la notificación visible.
+                if (extras.getLong("avisoHora", m.getAvisada()) == programada
+                        && extras.getInt("avisoRevision", m.getRevision()) == revision) nm.cancel(id);
+            }
+            Medicamento actual = datos.obtenerMedicamentoPorId(id);
+            if (actual != null) actualizar(actual, false);
+        } catch (RuntimeException error) {
+            android.util.Log.e("VitalSync", "Error al sincronizar los avisos", error);
+            return Resultado.FALTA_SINCRONIZAR;
+        }
+        return Resultado.GUARDADA;
+    }
+
     void recibir(int id, long hora, int revision) {
         Medicamento m = new MedicamentoController(context).obtenerMedicamentoPorId(id);
         if (m != null && m.getProxima() == hora && m.getRevision() == revision) actualizar(m, false, true);

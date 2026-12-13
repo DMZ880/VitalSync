@@ -55,6 +55,7 @@ public class Alarma extends BroadcastReceiver {
         }
 
         Intent i = new Intent(context, MainActivity.class)
+                .putExtra("avisoRevision", m.getRevision())
                 .putExtra("avisoId", id).putExtra("avisoHora", m.getAvisada());
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(context, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -70,6 +71,9 @@ public class Alarma extends BroadcastReceiver {
                 .setContentIntent(pi)
                 .setAutoCancel(true);
 
-        nm.notify(id, builder.build());
+        android.os.Bundle cita = new android.os.Bundle();
+        cita.putLong("avisoHora", m.getAvisada());
+        cita.putInt("avisoRevision", m.getRevision());
+        nm.notify(id, builder.addExtras(cita).build());
     }
 }

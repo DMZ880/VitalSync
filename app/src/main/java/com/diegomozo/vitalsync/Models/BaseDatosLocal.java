@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class BaseDatosLocal extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "vitalsync.db";
-    private static final int VERSION_BD = 5;
+    private static final int VERSION_BD = 6;
     private final Context contexto;
 
     public BaseDatosLocal(Context context) {
@@ -26,6 +26,7 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE Alarma (idAlarma INTEGER PRIMARY KEY AUTOINCREMENT, idMedicamento INTEGER, horaProgramada DATETIME, activa INTEGER, FOREIGN KEY(idMedicamento) REFERENCES Medicamento(idMedicamento))");
         horario(db);
         modos(db);
+        omisiones(db);
     }
 
     @Override
@@ -55,6 +56,12 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
             }
         }
         if (oldVersion < 5 && newVersion >= 5) modos(db);
+        if (oldVersion < 6 && newVersion >= 6) omisiones(db);
+    }
+
+    private void omisiones(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE Toma ADD COLUMN omitidaEn INTEGER");
+        db.execSQL("ALTER TABLE Toma ADD COLUMN motivoOmision TEXT");
     }
 
     private void modos(SQLiteDatabase db) {

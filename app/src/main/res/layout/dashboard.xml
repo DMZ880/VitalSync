@@ -66,6 +66,14 @@
                 android:id="@+id/btnConfirmarToma"
                 android:text="Confirmar toma"
                 android:layout_marginTop="12dp"/>
+            <Button
+                android:id="@+id/btnOmitirToma"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:visibility="gone"
+                android:text="Omitir toma"/>
         </LinearLayout>
         <TextView
             android:layout_width="match_parent"

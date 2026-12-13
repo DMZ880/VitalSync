@@ -34,6 +34,12 @@
                 android:layout_marginStart="10dp"/>
         </LinearLayout>
     </LinearLayout>
+    <Button
+        android:id="@+id/verOmisiones"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Ver tomas omitidas"/>
     <ListView
         android:layout_width="match_parent"
         android:layout_height="0dp"

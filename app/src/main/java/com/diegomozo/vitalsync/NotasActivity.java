@@ -28,12 +28,32 @@ public class NotasActivity extends Pantalla {
 
         lvNotas.setEmptyView(findViewById(R.id.emptyNotes));
         findViewById(R.id.emptyAction).setOnClickListener(v -> abrirInicio(false));
+        findViewById(R.id.verOmisiones).setOnClickListener(v -> mostrarOmisiones());
         cargarNotas();
 
         lvNotas.setOnItemClickListener((parent, view, position, id) -> {
             Nota nota = listaNotas.get(position);
             mostrarDetalleNota(nota);
         });
+    }
+
+    private void mostrarOmisiones() {
+        List<MedicamentoController.Omision> registros = controller.omisiones();
+        java.text.SimpleDateFormat fecha = new java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm", java.util.Locale.ROOT);
+        AlertDialog.Builder dialogo = new AlertDialog.Builder(this)
+                .setTitle("Tomas omitidas").setNegativeButton("Cerrar", null);
+        if (registros.isEmpty()) {
+            dialogo.setMessage("Aún no hay tomas omitidas.");
+        } else {
+            ArrayAdapter<String> filas = new ArrayAdapter<>(dialogo.getContext(), android.R.layout.simple_list_item_1);
+            for (MedicamentoController.Omision registro : registros) {
+                filas.add("Omitida · " + registro.nombre + "\nProgramada para el " + fecha.format(registro.programada)
+                        + "\nRegistrada el " + fecha.format(registro.omitidaEn)
+                        + (registro.motivo == null ? "" : "\nMotivo: " + registro.motivo));
+            }
+            dialogo.setAdapter(filas, null);
+        }
+        dialogo.show();
     }
 
     private void cargarNotas() {
