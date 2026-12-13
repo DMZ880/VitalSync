@@ -92,9 +92,23 @@ public class MedicamentoController {
                         c.getInt(c.getColumnIndexOrThrow("revision")));
     }
 
-    private static void pendiente(SQLiteDatabase db, Medicamento m, long hora) {
-        db.execSQL("INSERT OR IGNORE INTO Toma(idMedicamento,revision,programada,estado) VALUES(?,?,?,'Pendiente')",
-                new Object[]{m.getIdMedicamento(), m.getRevision(), hora});
+    // Una sentencia preparada para toda la recuperación, también al cambiar de pauta.
+    private static long conservarVencidas(SQLiteDatabase db, Medicamento m, long ahora) {
+        long hora = m.getProxima();
+        java.util.TimeZone zona = m.esFijo() ? java.util.TimeZone.getTimeZone(m.getZona()) : null;
+        try (android.database.sqlite.SQLiteStatement insertar = db.compileStatement(
+                "INSERT OR IGNORE INTO Toma(idMedicamento,revision,programada,estado) VALUES(?,?,?,'Pendiente')")) {
+            insertar.bindLong(1, m.getIdMedicamento());
+            insertar.bindLong(2, m.getRevision());
+            while (true) {
+                insertar.bindLong(3, hora);
+                insertar.executeInsert();
+                if (!m.esFijo()) return hora;
+                long siguiente = Pauta.fija(m.getPrimera(), m.getFrecuenciaHoras(), hora, zona);
+                if (siguiente > ahora) return hora;
+                hora = siguiente;
+            }
+        }
     }
 
     // Consumir el aviso y avanzar el reloj fijo es una sola operación, incluso sin permiso.
@@ -106,13 +120,8 @@ public class MedicamentoController {
             try {
                 ContentValues values = new ContentValues();
                 if (m.esFijo()) {
-                    long siguiente = hora;
-                    do {
-                        hora = siguiente;
-                        pendiente(db, m, hora);
-                        siguiente = m.siguienteFija(hora);
-                    } while (siguiente <= ahora);
-                    values.put("proxima", siguiente);
+                    hora = conservarVencidas(db, m, ahora);
+                    values.put("proxima", m.siguienteFija(hora));
                 }
                 values.put("avisada", hora);
                 values.put("pospuesta", 0);
@@ -209,7 +218,8 @@ public class MedicamentoController {
             long ahora = System.currentTimeMillis();
             if (m.getProxima() > 0) {
                 if (actual.getActivo() == 1 && actual.getStockTotal() >= actual.getDosis()
-                        && actual.getProxima() <= ahora) pendiente(db, actual, actual.getProxima());
+                        && actual.getProxima() > 0 && actual.getProxima() <= ahora)
+                    conservarVencidas(db, actual, ahora);
                 guardarHorario(values, m);
                 values.put("revision", actual.getRevision() + 1);
             } else if (actual.getStockTotal() < actual.getDosis() && m.getStockTotal() >= m.getDosis()) {

@@ -32,6 +32,21 @@ public class PautaTest {
         assertEquals(hora("2027-01-01T05:00"), Pauta.fija(inicio, 7, tarde + 7 * 3600000, MADRID));
     }
 
+    @Test public void bisiestoYFrecuencias() {
+        long inicio = hora("2028-02-28T23:00");
+        for (int horas : new int[]{1, 4, 6, 7, 8, 12, 24}) {
+            long cita = inicio;
+            for (int paso = 1; paso <= 48; paso++) {
+                cita = Pauta.fija(inicio, horas, cita, MADRID);
+                long civil = LocalDateTime.parse("2028-02-28T23:00").plusHours(paso * horas)
+                        .atZone(MADRID.toZoneId()).withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+                assertEquals(civil, cita);
+                assertEquals(inicio + paso * horas * 3600000L, Pauta.relativa(inicio, paso * horas));
+            }
+        }
+        assertEquals(hora("2028-03-01T23:00"), Pauta.fija(inicio, 24, hora("2028-02-29T23:00"), MADRID));
+    }
+
     @Test public void relativaTardia() {
         assertEquals(hora("2026-12-31T16:35"), Pauta.relativa(hora("2026-12-31T08:35"), 8));
         assertEquals(hora("2027-01-01T00:50"), Pauta.relativa(hora("2026-12-31T16:50"), 8));
