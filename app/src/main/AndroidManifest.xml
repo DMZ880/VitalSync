@@ -39,6 +39,7 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".ConfirmarToma" android:exported="false" />
         <receiver
             android:name=".Alarma"
             android:exported="false">

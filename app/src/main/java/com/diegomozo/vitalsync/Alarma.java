@@ -95,6 +95,8 @@ public class Alarma extends BroadcastReceiver {
         Intent i = accion(context, MainActivity.class, a);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(context, id, i, PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent confirmar = PendingIntent.getBroadcast(context, id,
+                accion(context, ConfirmarToma.class, a), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent aplazar = PendingIntent.getActivity(context, id,
                 accion(context, PosponerActivity.class, a).putExtra("nombre", m.getNombre()), PendingIntent.FLAG_IMMUTABLE);
 
@@ -116,6 +118,8 @@ public class Alarma extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setSound(sonidoAlarma)
                 .setContentIntent(pi)
+                .addAction(new NotificationCompat.Action.Builder(R.drawable.ic_pill, "Confirmar toma", confirmar)
+                        .setAuthenticationRequired(true).setShowsUserInterface(false).build())
                 .addAction(new NotificationCompat.Action.Builder(R.drawable.ic_clock, "Posponer", aplazar)
                         .setAuthenticationRequired(true).build())
                 .setAutoCancel(true);

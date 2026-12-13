@@ -87,8 +87,13 @@ public class AjustesActivity extends Pantalla {
     }
 
     private void borrarDatos() {
-        synchronized (Recordatorios.TURNO) {
-            limpiarRecordatorios();
+        try {
+            synchronized (Recordatorios.TURNO) {
+                limpiarRecordatorios();
+            }
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "No se pudieron borrar todos los datos.", Toast.LENGTH_LONG).show();
+            return;
         }
 
         Toast.makeText(this, "Todos los datos han sido borrados", Toast.LENGTH_LONG).show();

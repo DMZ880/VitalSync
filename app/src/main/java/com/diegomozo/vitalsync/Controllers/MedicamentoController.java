@@ -256,31 +256,38 @@ public class MedicamentoController {
     }
 
     public boolean confirmarToma(Medicamento seleccionado, long hora, long idPendiente, String nota) {
-        return resolver(seleccionado, hora, idPendiente, false, nota, 0);
+        return resolver(seleccionado, hora, idPendiente, false, nota, 0, null);
+    }
+
+    public boolean confirmarAviso(Medicamento seleccionado, Aviso aviso) {
+        return resolver(seleccionado, aviso.hora, aviso.fila, false, null, 0, aviso);
     }
 
     public boolean omitirToma(Medicamento seleccionado, long hora, long idPendiente,
                               String motivo, long siguienteAviso) {
-        return resolver(seleccionado, hora, idPendiente, true, motivo, siguienteAviso);
+        return resolver(seleccionado, hora, idPendiente, true, motivo, siguienteAviso, null);
     }
 
     private boolean resolver(Medicamento seleccionado, long hora, long idPendiente,
-                             boolean omitir, String texto, long siguienteAviso) {
+                             boolean omitir, String texto, long siguienteAviso, Aviso aviso) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         String[] args = {String.valueOf(seleccionado.getIdMedicamento())};
         db.beginTransaction();
         try {
-            // El inventario puede haber cambiado mientras estaba abierto el diálogo.
-            try (Cursor fila = db.rawQuery("SELECT stockTotal, dosis, nombre, formato, frecuenciaHoras, proxima, revision " +
-                    "FROM Medicamento WHERE idMedicamento=? AND activo=1 AND archivado=0 AND stockTotal>=dosis AND dosis>0", args)) {
-                if (!fila.moveToFirst() || fila.getFloat(0) != seleccionado.getStockTotal()
-                        || fila.getFloat(1) != seleccionado.getDosis()
-                        || !seleccionado.getNombre().equals(fila.getString(2))
-                        || !seleccionado.getFormato().equals(fila.getString(3))
-                        || fila.getInt(6) != seleccionado.getRevision()
-                        || fila.getInt(4) != seleccionado.getFrecuenciaHoras()) return false;
+            // El inventario y la generación se comprueban dentro de la misma transacción.
+            try (Cursor fila = db.rawQuery("SELECT * FROM Medicamento WHERE idMedicamento=? " +
+                    "AND activo=1 AND archivado=0 AND stockTotal>=dosis AND dosis>0", args)) {
+                if (!fila.moveToFirst()) return false;
+                Medicamento actual = leer(fila);
+                if (aviso != null && !aviso.vigente(actual, System.currentTimeMillis())) return false;
+                if (actual.getStockTotal() != seleccionado.getStockTotal()
+                        || actual.getDosis() != seleccionado.getDosis()
+                        || !seleccionado.getNombre().equals(actual.getNombre())
+                        || !java.util.Objects.equals(seleccionado.getFormato(), actual.getFormato())
+                        || actual.getRevision() != seleccionado.getRevision()
+                        || actual.getFrecuenciaHoras() != seleccionado.getFrecuenciaHoras()) return false;
                 // El receptor pudo vencer la cita mientras el diálogo estaba abierto.
-                if (idPendiente == 0 && fila.getLong(5) != hora) {
+                if (idPendiente == 0 && actual.getProxima() != hora) {
                     try (Cursor c = db.rawQuery("SELECT idToma FROM Toma WHERE idMedicamento=? AND revision=? " +
                             "AND programada=? AND estado='Pendiente'", new String[]{args[0],
                             String.valueOf(seleccionado.getRevision()), String.valueOf(hora)})) {
@@ -326,7 +333,8 @@ public class MedicamentoController {
                 toma.put("revision", seleccionado.getRevision());
                 db.insertOrThrow("Toma", null, toma);
             } else if (db.update("Toma", toma,
-                    "idToma=? AND idMedicamento=? AND programada=? AND estado='Pendiente'",
+                    "idToma=? AND idMedicamento=? AND programada=? AND estado='Pendiente'" +
+                            (aviso == null ? "" : " AND revision=" + aviso.revision),
                     new String[]{String.valueOf(idPendiente), args[0], String.valueOf(hora)}) != 1) return false;
             db.setTransactionSuccessful();
             return true;

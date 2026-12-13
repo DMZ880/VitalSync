@@ -137,8 +137,14 @@ final class Recordatorios {
             cancelarAlarma(id, POSPUESTA);
             if (vencida && (directa || ahora - m.getAvisada() < 3600000L)) {
                 publicar(m, false);
-            } else if (vencida || m.getTokenAviso() == null) {
+            } else if (vencida) {
                 context.getSystemService(NotificationManager.class).cancel(id);
+            } else if (m.getTokenAviso() == null && m.getAvisada() != 0) {
+                // Las notificaciones de v6 carecían de token y aún pueden abrir la cita.
+                NotificationManager nm = context.getSystemService(NotificationManager.class);
+                for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+                    if (n.getId() == id && n.getNotification().extras.containsKey("token")) nm.cancel(id);
+                }
             }
             return;
         }
@@ -202,7 +208,7 @@ final class Recordatorios {
     String posponer(Aviso a, int minutos, long seleccion) {
         synchronized (TURNO) {
             Medicamento m = datos.obtenerMedicamentoPorId(a.id);
-            if (bloqueado() || !habilitado() || !a.vigente(m, System.currentTimeMillis()))
+            if (bloqueado() || !habilitado() || !a.vigente(m, System.currentTimeMillis()) || !visible(a))
                 return "El aviso ya no está disponible. Revisa Inicio.";
             long destino = Aviso.entrega(seleccion, minutos, m);
             if (destino == 0) return COINCIDENCIA;
@@ -233,20 +239,39 @@ final class Recordatorios {
     enum Accion { CONFIRMAR, OMITIR }
     enum Resultado { OBSOLETA, GUARDADA, FALTA_SINCRONIZAR }
 
-    // Entrada común para Inicio y futuros receptores. La cita original identifica la acción.
-    Resultado resolver(Medicamento m, long programada, int revision, long pendiente,
-                       Accion accion, String texto, long siguienteAviso) {
+    private boolean visible(Aviso a) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+            if (n.getId() == a.id && a.token.equals(n.getNotification().extras.getString("token"))) return true;
+        }
+        return false;
+    }
+
+    Resultado confirmar(Aviso a) {
         synchronized (TURNO) {
-            return resolverEnTurno(m, programada, revision, pendiente, accion, texto, siguienteAviso);
+            Medicamento m = datos.obtenerMedicamentoPorId(a.id);
+            if (bloqueado() || !habilitado() || !a.vigente(m, System.currentTimeMillis()) || !visible(a))
+                return Resultado.OBSOLETA;
+            return resolver(m, a.hora, a.revision, a.fila, Accion.CONFIRMAR, null, 0, a);
         }
     }
 
-    private Resultado resolverEnTurno(Medicamento m, long programada, int revision, long pendiente,
-                                       Accion accion, String texto, long siguienteAviso) {
+    // Entrada común para Inicio y notificaciones. La cita original identifica la acción.
+    Resultado resolver(Medicamento m, long programada, int revision, long pendiente,
+                       Accion accion, String texto, long siguienteAviso) {
+        synchronized (TURNO) {
+            return resolver(m, programada, revision, pendiente, accion, texto, siguienteAviso, null);
+        }
+    }
+
+    private Resultado resolver(Medicamento m, long programada, int revision, long pendiente,
+                               Accion accion, String texto, long siguienteAviso, Aviso aviso) {
         if (pendiente == 0 && revision != m.getRevision()) return Resultado.OBSOLETA;
-        boolean guardada = accion == Accion.OMITIR
-                ? datos.omitirToma(m, programada, pendiente, texto, siguienteAviso)
-                : datos.confirmarToma(m, programada, pendiente, texto);
+        boolean guardada;
+        if (aviso != null) guardada = datos.confirmarAviso(m, aviso);
+        else if (accion == Accion.OMITIR)
+            guardada = datos.omitirToma(m, programada, pendiente, texto, siguienteAviso);
+        else guardada = datos.confirmarToma(m, programada, pendiente, texto);
         if (!guardada) return Resultado.OBSOLETA;
 
         int id = m.getIdMedicamento();

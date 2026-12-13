@@ -338,6 +338,15 @@ public class MainActivity extends Pantalla {
     }
 
     private void cargarUI(TomaProgramada seleccion) {
+        try {
+            cargarDatos(seleccion);
+        } catch (android.database.SQLException e) {
+            reloj.removeCallbacks(refrescar);
+            Toast.makeText(this, "No se pudo actualizar Inicio.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void cargarDatos(TomaProgramada seleccion) {
         long ahora = System.currentTimeMillis();
         SharedPreferences prefs = getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE);
         tamanoExtra = prefs.getInt("tamanoExtra", 0);
@@ -506,6 +515,7 @@ public class MainActivity extends Pantalla {
 
     static String formatearDosis(float dosis, String formato) {
         String cantidad = (dosis == (long) dosis) ? String.format(java.util.Locale.getDefault(), "%d", (long) dosis) : String.format(java.util.Locale.getDefault(), "%s", dosis);
+        if (formato == null) return cantidad;
         if (formato.toLowerCase().contains("pastilla")) {
             return dosis == 1f ? cantidad + " pastilla" : cantidad + " pastillas";
         }
