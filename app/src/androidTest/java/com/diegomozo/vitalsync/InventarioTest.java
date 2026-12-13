@@ -31,6 +31,41 @@ public class InventarioTest {
         contexto.deleteDatabase(archivo);
     }
 
+    @Test public void actualizacionConservaRecetasExistentes() {
+        try (android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.create(null)) {
+            db.execSQL("CREATE TABLE Medicamento (idMedicamento INTEGER PRIMARY KEY, activo INTEGER)");
+            db.execSQL("INSERT INTO Medicamento VALUES (1, 1), (2, 0)");
+            helper.onUpgrade(db, 2, 3);
+            assertEquals(2, android.database.DatabaseUtils.longForQuery(db,
+                    "SELECT COUNT(*) FROM Medicamento WHERE archivado=0", null));
+        }
+    }
+
+    @Test public void eliminarAgotadoConservaTomasYNotas() {
+        int id = original.getIdMedicamento();
+        assertFalse(controller.eliminarDeLista(id));
+        assertTrue(controller.confirmarToma(original, "observación"));
+        assertTrue(controller.confirmarToma(controller.obtenerMedicamentoPorId(id), ""));
+        assertTrue(controller.confirmarToma(controller.obtenerMedicamentoPorId(id), ""));
+        assertEquals(1, controller.obtenerMedicamentos().size());
+        assertTrue(controller.eliminarDeLista(id));
+        controller = new MedicamentoController(helper);
+        assertTrue(controller.obtenerMedicamentos().isEmpty());
+        assertNull(controller.obtenerMedicamentoPorId(id));
+        assertEquals(3, controller.tomasPorMedicamento().get(id).intValue());
+        assertEquals(1, controller.obtenerListaNotas().size());
+    }
+
+    @Test public void eliminarFinalizadoImpideRestablecerDesdeDetalleAntiguo() {
+        int id = original.getIdMedicamento();
+        controller.cambiarEstadoPrescripcion(id, 0);
+        assertTrue(controller.eliminarDeLista(id));
+        controller.cambiarEstadoPrescripcion(id, 1);
+        assertFalse(controller.actualizarMedicamento(original));
+        assertFalse(controller.confirmarToma(original, ""));
+        assertTrue(controller.obtenerMedicamentos().isEmpty());
+    }
+
     @Test public void editarNoReactiva() {
         int id = original.getIdMedicamento();
         controller.cambiarEstadoPrescripcion(id, 0);

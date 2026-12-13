@@ -110,7 +110,12 @@ public class SegundoActivity extends Pantalla {
         Medicamento med = new Medicamento(idModificar, nombre, dosis, formato, stock, frecuencia, 1);
         boolean editar = idModificar != -1;
         try {
+            int idGuardado;
+            boolean reiniciar = true;
             if (editar) {
+                idGuardado = idModificar;
+                Medicamento anterior = controller.obtenerMedicamentoPorId(idModificar);
+                reiniciar = anterior == null || anterior.getFrecuenciaHoras() != frecuencia;
                 if (!controller.actualizarMedicamento(med)) {
                     error(etNombre, "El medicamento ya no existe");
                     return;
@@ -121,8 +126,10 @@ public class SegundoActivity extends Pantalla {
                     Toast.makeText(this, "No se pudo guardar el medicamento", Toast.LENGTH_LONG).show();
                     return;
                 }
-                programarAlarma(id, nombre, frecuencia);
+                idGuardado = (int) id;
             }
+            Medicamento guardado = controller.obtenerMedicamentoPorId(idGuardado);
+            if (guardado != null) new Recordatorios(this).actualizar(guardado, reiniciar);
         } catch (android.database.SQLException e) {
             Toast.makeText(this, "No se pudo guardar el medicamento", Toast.LENGTH_LONG).show();
             return;
@@ -134,31 +141,5 @@ public class SegundoActivity extends Pantalla {
     private void error(EditText campo, String mensaje) {
         campo.requestFocus();
         campo.setError(mensaje);
-    }
-
-    private void programarAlarma(long id, String nombre, int frecuencia) {
-        android.content.SharedPreferences prefs = getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE);
-
-        long tiempoMilis = System.currentTimeMillis() + ((long) frecuencia * 3600000);
-        prefs.edit().putLong("prox_toma_" + id, tiempoMilis).apply();
-
-        if (!prefs.getBoolean("notificacionesActivas", true)) return;
-
-        java.util.Calendar cal = java.util.Calendar.getInstance();
-        cal.setTimeInMillis(tiempoMilis);
-        int hora = cal.get(java.util.Calendar.HOUR_OF_DAY);
-        int minuto = cal.get(java.util.Calendar.MINUTE);
-
-        android.content.Intent intent = new android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "VitalSync: " + nombre);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_HOUR, hora);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minuto);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
-
-        if (intent.resolveActivity(getPackageManager()) != null) {
-            startActivity(intent);
-        } else {
-            android.widget.Toast.makeText(this, "No se encontró app de reloj nativa", android.widget.Toast.LENGTH_SHORT).show();
-        }
     }
 }

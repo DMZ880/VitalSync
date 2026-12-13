@@ -34,10 +34,14 @@ La primera hora se calcula desde el momento del alta. Después, el intervalo emp
 
 ## Cómo funcionan los avisos
 
-Con **Notificaciones push** activado, VitalSync solicita a la aplicación Reloj de Android que cree una alarma al registrar un medicamento o confirmar una toma. El dispositivo debe tener una aplicación compatible con `AlarmClock.ACTION_SET_ALARM`. El nombre del medicamento figura en la etiqueta de la alarma.
+Con **Notificaciones** activadas, VitalSync mantiene un único recordatorio interno por medicamento. Confirmar una toma o cambiar la frecuencia sustituye el aviso anterior y calcula la siguiente hora desde ese momento. Editar solo el nombre o las existencias conserva la hora si sigue habiendo dosis suficientes.
+
+Al finalizar una receta, eliminarla o quedar menos de una dosis, se cancela su aviso. Desactivar las notificaciones conserva las horas. Al reactivarlas o reiniciar el teléfono, se recuperan los avisos futuros.
+
+Android necesita permiso para mostrar notificaciones. Si no se permite el acceso a alarmas exactas, el sistema puede retrasar los avisos.
 
 > [!IMPORTANT]
-> Editar la frecuencia no recalcula de inmediato la próxima hora guardada. Finalizar una receta, desactivar los avisos o borrar los datos de VitalSync tampoco cancela las alarmas que ya se hayan creado en Reloj. Revisa esas alarmas directamente en Reloj.
+> VitalSync no crea ni modifica alarmas en Reloj. Si usaste una versión anterior, revisa en Reloj las alarmas con la etiqueta «VitalSync» y elimina las que ya no necesites.
 
 ## Ejecutar el proyecto
 

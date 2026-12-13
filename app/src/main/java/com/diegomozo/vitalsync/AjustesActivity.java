@@ -65,9 +65,8 @@ public class AjustesActivity extends Pantalla {
         });
 
         swNotificaciones.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            SharedPreferences.Editor editor = getSharedPreferences("VitalSyncPrefs", Context.MODE_PRIVATE).edit();
-            editor.putBoolean("notificacionesActivas", isChecked);
-            editor.apply();
+            prefs.edit().putBoolean("notificacionesActivas", isChecked).apply();
+            new Recordatorios(this).sincronizarTodos();
         });
 
         btnBorrarDatos.setOnClickListener(v -> mostrarDialogoConfirmacion());
@@ -77,7 +76,7 @@ public class AjustesActivity extends Pantalla {
     private void mostrarDialogoConfirmacion() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Confirmar borrado");
-        builder.setMessage("¿Estás seguro de que quieres borrar todos los datos?\n\nEsta acción eliminará todos tus medicamentos, historial y alarmas programadas. No se puede deshacer.");
+        builder.setMessage("¿Estás seguro de que quieres borrar todos los datos?\n\nEsta acción eliminará todos tus medicamentos, historial y recordatorios de VitalSync. No se puede deshacer.");
 
         builder.setPositiveButton("Sí, borrar todo", (dialog, which) -> borrarDatos());
         builder.setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss());
@@ -88,6 +87,11 @@ public class AjustesActivity extends Pantalla {
     }
 
     private void borrarDatos() {
+        Recordatorios recordatorios = new Recordatorios(this);
+        for (com.diegomozo.vitalsync.Models.Medicamento m :
+                new com.diegomozo.vitalsync.Controllers.MedicamentoController(this).obtenerMedicamentos()) {
+            recordatorios.eliminar(m.getIdMedicamento());
+        }
         BaseDatosLocal dbHelper = new BaseDatosLocal(this);
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         db.execSQL("DELETE FROM Toma");

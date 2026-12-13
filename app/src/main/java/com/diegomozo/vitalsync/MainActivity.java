@@ -63,6 +63,7 @@ public class MainActivity extends Pantalla {
         }
 
         controller = new MedicamentoController(this);
+        new Recordatorios(this).sincronizarTodos();
         lvInventario = findViewById(R.id.lvInventario);
         inventario = savedInstanceState != null ? savedInstanceState.getBoolean("inventario")
                 : getIntent().getBooleanExtra("inventario", false);
@@ -110,30 +111,6 @@ public class MainActivity extends Pantalla {
         });
     }
 
-    private void programarSiguienteAlarma(int idMedicamento, String nombre, int frecuencia) {
-        SharedPreferences prefs = getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE);
-
-        long tiempoMilis = System.currentTimeMillis() + ((long) frecuencia * 3600000);
-        prefs.edit().putLong("prox_toma_" + idMedicamento, tiempoMilis).apply();
-
-        if (!prefs.getBoolean("notificacionesActivas", true)) return;
-
-        java.util.Calendar cal = java.util.Calendar.getInstance();
-        cal.setTimeInMillis(tiempoMilis);
-        int hora = cal.get(java.util.Calendar.HOUR_OF_DAY);
-        int minuto = cal.get(java.util.Calendar.MINUTE);
-
-        Intent intent = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "VitalSync: " + nombre);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_HOUR, hora);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minuto);
-        intent.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
-
-        if (intent.resolveActivity(getPackageManager()) != null) {
-            startActivity(intent);
-        }
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
@@ -164,8 +141,13 @@ public class MainActivity extends Pantalla {
             return;
         }
         Toast.makeText(this, nota.isEmpty() ? "Toma confirmada" : "Toma y nota registradas", Toast.LENGTH_SHORT).show();
-        programarSiguienteAlarma(medicamento.getIdMedicamento(), medicamento.getNombre(), medicamento.getFrecuenciaHoras());
+        actualizarRecordatorio(medicamento.getIdMedicamento());
         cargarUI();
+    }
+
+    private void actualizarRecordatorio(int id) {
+        Medicamento actual = controller.obtenerMedicamentoPorId(id);
+        if (actual != null) new Recordatorios(this).actualizar(actual, true);
     }
 
     private void mostrarDetalleMedicamento(Medicamento m) {
@@ -189,6 +171,7 @@ public class MainActivity extends Pantalla {
         builder.setPositiveButton(m.getActivo() == 1 ? "Finalizar receta" : "Restablecer", (dialog, which) -> {
             int nuevoEstado = m.getActivo() == 1 ? 0 : 1;
             controller.cambiarEstadoPrescripcion(m.getIdMedicamento(), nuevoEstado);
+            actualizarRecordatorio(m.getIdMedicamento());
             cargarUI();
         });
 
@@ -199,9 +182,41 @@ public class MainActivity extends Pantalla {
         });
 
         builder.setNegativeButton("Cerrar", null);
-        builder.show();
+        AlertDialog detalle = builder.create();
+        if (m.getStockTotal() <= 0 || m.getActivo() == 0) {
+            Button eliminar = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            eliminar.setText("Eliminar de la lista");
+            eliminar.setTextColor(getColor(R.color.danger));
+            eliminar.setAllCaps(false);
+            eliminar.setTextSize(16 + tamanoExtra);
+            layout.addView(eliminar);
+            eliminar.setOnClickListener(v -> confirmarEliminacion(m, detalle));
+        }
+
+        detalle.show();
     }
 
+    private void confirmarEliminacion(Medicamento m, AlertDialog detalle) {
+        new AlertDialog.Builder(this)
+                .setTitle("¿Eliminar de la lista?")
+                .setMessage("«" + m.getNombre() + "» dejará de aparecer en Inicio e Inventario. "
+                        + "Se conservarán las tomas y las notas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Eliminar", (dialog, which) -> {
+                    boolean eliminado;
+                    try {
+                        eliminado = controller.eliminarDeLista(m.getIdMedicamento());
+                    } catch (android.database.SQLException e) {
+                        Toast.makeText(this, "No se pudo eliminar el medicamento.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (eliminado) new Recordatorios(this).eliminar(m.getIdMedicamento());
+                    detalle.dismiss();
+                    cargarUI();
+                    Toast.makeText(this, eliminado ? "Medicamento eliminado de la lista"
+                            : "El inventario ha cambiado. Revisa el medicamento.", Toast.LENGTH_LONG).show();
+                }).show();
+    }
 
     private void cargarUI() {
         SharedPreferences prefs = getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE);
@@ -212,8 +227,7 @@ public class MainActivity extends Pantalla {
         indiceTomaActual = 0;
 
         for (Medicamento m : lista) {
-            if (m.getActivo() == 1 && m.getFrecuenciaHoras() > 0 && m.getDosis() > 0
-                    && Float.isFinite(m.getStockTotal()) && m.getStockTotal() >= m.getDosis()) {
+            if (Recordatorios.tieneToma(m)) {
                 long prox = prefs.getLong("prox_toma_" + m.getIdMedicamento(), 0);
                 if (prox == 0) {
                     prox = System.currentTimeMillis() + ((long) m.getFrecuenciaHoras() * 3600000);
