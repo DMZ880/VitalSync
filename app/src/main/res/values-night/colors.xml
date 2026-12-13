@@ -11,4 +11,7 @@
     <color name="forest">#173D2A</color>
     <color name="black">#000000</color>
     <color name="white">#FFFFFF</color>
+    <color name="fondo_pendiente">#44321D</color>
+    <color name="ambar">#FFCC80</color>
+    <color name="fondo_atrasada">#482824</color>
 </resources>

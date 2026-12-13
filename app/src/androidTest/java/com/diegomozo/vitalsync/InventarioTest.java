@@ -169,6 +169,68 @@ public class InventarioTest {
         }
     }
 
+    @Test public void omisionRelativaRequiereFuturoYNoEsAdministracion() {
+        long ahora = System.currentTimeMillis();
+        long hora = ahora - 60000;
+        long aviso = ahora + 3600000;
+        assertFalse(controller.omitirToma(original, original.getProxima(), 0, "", aviso));
+        Medicamento m = programar(hora, false, 8);
+        assertFalse(controller.omitirToma(m, hora, 0, "", ahora));
+        assertTrue(controller.omitirToma(m, hora, 0, " viaje ", aviso));
+        assertFalse(controller.omitirToma(m, hora, 0, "", aviso));
+        assertFalse(controller.confirmarToma(m, ""));
+        Medicamento actual = controller.obtenerMedicamentoPorId(m.getIdMedicamento());
+        assertEquals(aviso, actual.getProxima());
+        assertEquals(m.getStockTotal(), actual.getStockTotal(), 0);
+        assertEquals(0, controller.confirmadasHoy());
+        assertTrue(controller.tomasPorMedicamento().isEmpty());
+        assertTrue(controller.obtenerListaNotas().isEmpty());
+        assertEquals("viaje", controller.omisiones().get(0).motivo);
+        assertEquals(1, android.database.DatabaseUtils.longForQuery(helper.getReadableDatabase(),
+                "SELECT COUNT(*) FROM Toma WHERE estado='Omitida' AND fechaHoraReal IS NULL " +
+                        "AND notaClinica IS NULL AND omitidaEn IS NOT NULL", null));
+        long antes = System.currentTimeMillis();
+        assertTrue(controller.confirmarToma(actual, ""));
+        long proxima = controller.obtenerMedicamentoPorId(m.getIdMedicamento()).getProxima();
+        assertTrue(proxima >= antes + 8 * 3600000L && proxima <= System.currentTimeMillis() + 8 * 3600000L);
+    }
+
+    @Test public void omitirSoloUnaFijaYRespetarLaPautaNueva() {
+        long ahora = System.currentTimeMillis();
+        Medicamento m = programar(ahora - 5400000, true, 1);
+        assertTrue(controller.vencer(m, ahora));
+        m = controller.obtenerMedicamentoPorId(m.getIdMedicamento());
+        assertEquals(2, controller.pendientes().size());
+        MedicamentoController.Pendiente p = controller.pendientes().get(0);
+        assertTrue(controller.omitirToma(m, p.hora, p.id, "", 0));
+        assertNull(controller.omisiones().get(0).motivo);
+        assertFalse(controller.omitirToma(m, p.hora, p.id, "", 0));
+        assertFalse(controller.confirmarToma(m, p.hora, p.id, ""));
+        assertEquals(m.getProxima(), controller.obtenerMedicamentoPorId(m.getIdMedicamento()).getProxima());
+        assertEquals(1, controller.pendientes().size());
+        p = controller.pendientes().get(0);
+        Medicamento nueva = programar(ahora + 1234567, false, 8);
+        assertTrue(controller.omitirToma(nueva, p.hora, p.id, null, 0));
+        Medicamento actual = controller.obtenerMedicamentoPorId(m.getIdMedicamento());
+        assertEquals(nueva.getProxima(), actual.getProxima());
+        assertEquals(nueva.getRevision(), actual.getRevision());
+        assertEquals(m.getStockTotal(), actual.getStockTotal(), 0);
+    }
+
+    @Test public void falloAlOmitirRevierteElAviso() {
+        long ahora = System.currentTimeMillis();
+        Medicamento m = programar(ahora - 1000, false, 8);
+        helper.getWritableDatabase().execSQL("CREATE TRIGGER fallo BEFORE INSERT ON Toma " +
+                "BEGIN SELECT RAISE(ABORT, 'prueba'); END");
+        try {
+            controller.omitirToma(m, m.getProxima(), 0, "", ahora + 3600000);
+            fail("Se esperaba un error de escritura");
+        } catch (SQLException esperado) {
+            assertTrue(controller.omisiones().isEmpty());
+            assertEquals(m.getProxima(), controller.obtenerMedicamentoPorId(m.getIdMedicamento()).getProxima());
+        }
+    }
+
     @Test public void altaPersonalizadaYReposicion() {
         long primera = System.currentTimeMillis() + 86400000;
         Medicamento nuevo = new Medicamento(0, "Prueba", 1, "ml", 1, 7, 1)

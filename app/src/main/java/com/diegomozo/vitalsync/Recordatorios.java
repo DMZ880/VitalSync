@@ -109,6 +109,7 @@ final class Recordatorios {
     Resultado resolver(Medicamento m, long programada, int revision, long pendiente,
                        Accion accion, String texto, long siguienteAviso) {
         MedicamentoController datos = new MedicamentoController(context);
+        if (pendiente == 0 && revision != m.getRevision()) return Resultado.OBSOLETA;
         boolean guardada = accion == Accion.OMITIR
                 ? datos.omitirToma(m, programada, pendiente, texto, siguienteAviso)
                 : datos.confirmarToma(m, programada, pendiente, texto);
