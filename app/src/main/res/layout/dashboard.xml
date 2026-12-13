@@ -1,4 +1,5 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -26,7 +27,7 @@
                     android:id="@+id/iconoToma"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_clock"
-                    android:tint="@color/accent"/>
+                    app:tint="@color/accent"/>
                 <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -40,7 +41,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:src="@drawable/ic_next"
-                    android:tint="@color/accent"
+                    app:tint="@color/accent"
                     android:id="@+id/btnCambiarToma"
                     android:padding="12dp"
                     android:contentDescription="Ver otra toma"
@@ -74,8 +75,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:drawableStart="@drawable/ic_clock"
-                android:drawableTint="@color/ink"
+                app:drawableStartCompat="@drawable/ic_clock"
+                app:drawableTint="@color/ink"
                 android:drawablePadding="6dp"
                 android:gravity="center_vertical"
                 android:textColor="@color/ink"
