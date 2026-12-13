@@ -17,11 +17,15 @@ import androidx.core.app.NotificationCompat;
 public class Alarma extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        // Solo las dos alarmas explícitas pueden entregar una cita individual.
+        String accion = intent.getAction();
+        boolean entrega = accion == null || Recordatorios.POSPUESTA.equals(accion);
+        if (entrega != intent.hasExtra("id")) return;
         PendingResult pendiente = goAsync();
         Recordatorios.COLA.execute(() -> {
             try {
                 Recordatorios recordatorios = new Recordatorios(context);
-                if (intent.hasExtra("id")) recordatorios.recibir(intent);
+                if (entrega) recordatorios.recibir(intent);
                 else recordatorios.sincronizarTodos();
                 cambios();
             } catch (RuntimeException e) {

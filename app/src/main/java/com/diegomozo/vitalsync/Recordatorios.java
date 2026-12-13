@@ -14,7 +14,8 @@ import com.diegomozo.vitalsync.Models.Aviso;
 import com.diegomozo.vitalsync.Controllers.MedicamentoController;
 import com.diegomozo.vitalsync.Models.Medicamento;
 
-final class Recordatorios {
+class Recordatorios {
+    private static final String REINTENTO = "reintentar:";
     // Serializa la interacción con Android. La integridad de cada escritura reside en SQLite.
     static final Object TURNO = new Object();
     static final String POSPUESTA = "com.diegomozo.vitalsync.POSPUESTA";
@@ -25,8 +26,12 @@ final class Recordatorios {
     private final AlarmManager alarmas;
 
     Recordatorios(Context context) {
+        this(context, new MedicamentoController(context.getApplicationContext()));
+    }
+
+    Recordatorios(Context context, MedicamentoController datos) {
         this.context = context.getApplicationContext();
-        datos = new MedicamentoController(this.context);
+        this.datos = datos;
         prefs = context.getSharedPreferences("VitalSyncPrefs", Context.MODE_PRIVATE);
         alarmas = context.getSystemService(AlarmManager.class);
     }
@@ -74,7 +79,7 @@ final class Recordatorios {
         context.getSystemService(NotificationManager.class).cancel(id);
     }
 
-    private void cancelarAlarma(int id, String accion) {
+    void cancelarAlarma(int id, String accion) {
         PendingIntent aviso = PendingIntent.getBroadcast(context, id, new Intent(context, Alarma.class).setAction(accion),
                 PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
         if (aviso != null) {
@@ -96,8 +101,12 @@ final class Recordatorios {
         }
     }
 
+    boolean permitida() {
+        return Alarma.permitida(context);
+    }
+
     private boolean habilitado() {
-        return prefs.getBoolean("notificacionesActivas", true) && Alarma.permitida(context);
+        return prefs.getBoolean("notificacionesActivas", true) && permitida();
     }
 
     private void sincronizar(Medicamento m, boolean directa) {
@@ -127,7 +136,7 @@ final class Recordatorios {
     private void sincronizarAviso(Medicamento m, long ahora, boolean vencida, boolean directa) {
         int id = m.getIdMedicamento();
 
-        if (!Alarma.permitida(context)) {
+        if (!permitida()) {
             datos.invalidarAviso(id);
             cancelarAlarma(id, POSPUESTA);
             context.getSystemService(NotificationManager.class).cancel(id);
@@ -135,15 +144,29 @@ final class Recordatorios {
         }
         if (m.getPospuesta() == 0) {
             cancelarAlarma(id, POSPUESTA);
-            if (vencida && (directa || ahora - m.getAvisada() < 3600000L)) {
-                publicar(m, false);
-            } else if (vencida) {
+            boolean reintentar = m.getTokenAviso() != null && m.getTokenAviso().startsWith(REINTENTO);
+            if ((vencida && directa) || ((vencida || reintentar) && ahora - m.getAvisada() < 3600000L)) {
+                if (reintentar) {
+                    String token = java.util.UUID.randomUUID().toString();
+                    if (m.getAvisada() > ahora || !datos.cambiarEntrega(identidad(m), 0, 0, token)) return;
+                    m.aviso(token, 0);
+                }
+                try {
+                    publicar(m, false);
+                } catch (RuntimeException error) {
+                    // Distinguir un fallo explícito de una notificación descartada por el usuario.
+                    datos.cambiarEntrega(identidad(m), 0, 0, REINTENTO + m.getTokenAviso());
+                    throw error;
+                }
+            } else if (vencida || reintentar) {
+                if (reintentar) datos.invalidarAviso(id);
                 context.getSystemService(NotificationManager.class).cancel(id);
-            } else if (m.getTokenAviso() == null && m.getAvisada() != 0) {
+            } else if (m.getTokenAviso() == null) {
                 // Las notificaciones de v6 carecían de token y aún pueden abrir la cita.
                 NotificationManager nm = context.getSystemService(NotificationManager.class);
                 for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
-                    if (n.getId() == id && n.getNotification().extras.containsKey("token")) nm.cancel(id);
+                    if (n.getId() == id && (m.getAvisada() == 0
+                            || n.getNotification().extras.containsKey("token"))) nm.cancel(id);
                 }
             }
             return;
@@ -172,13 +195,13 @@ final class Recordatorios {
                 datos.filaAviso(m), m.getTokenAviso());
     }
 
-    private void publicar(Medicamento m, boolean pospuesta) {
+    void publicar(Medicamento m, boolean pospuesta) {
         if (m == null) return;
         Aviso a = identidad(m);
         if (a.vigente(m, System.currentTimeMillis())) Alarma.mostrar(context, m, a, pospuesta);
     }
 
-    private void programar(Medicamento m, boolean pospuesta) {
+    void programar(Medicamento m, boolean pospuesta) {
         int id = m.getIdMedicamento();
         long hora = pospuesta ? m.getPospuesta() : m.getProxima();
         Intent intent = new Intent(context, Alarma.class).putExtra("id", id).putExtra("hora", hora)
@@ -225,7 +248,7 @@ final class Recordatorios {
         }
     }
 
-    private void retirar(Medicamento m, long hora, int revision, String token) {
+    void retirar(Medicamento m, long hora, int revision, String token) {
         NotificationManager nm = context.getSystemService(NotificationManager.class);
         for (android.service.notification.StatusBarNotification aviso : nm.getActiveNotifications()) {
             if (aviso.getId() != m.getIdMedicamento()) continue;
@@ -239,7 +262,7 @@ final class Recordatorios {
     enum Accion { CONFIRMAR, OMITIR }
     enum Resultado { OBSOLETA, GUARDADA, FALTA_SINCRONIZAR }
 
-    private boolean visible(Aviso a) {
+    boolean visible(Aviso a) {
         NotificationManager nm = context.getSystemService(NotificationManager.class);
         for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
             if (n.getId() == a.id && a.token.equals(n.getNotification().extras.getString("token"))) return true;
@@ -275,15 +298,22 @@ final class Recordatorios {
         if (!guardada) return Resultado.OBSOLETA;
 
         int id = m.getIdMedicamento();
+        boolean retirada = true;
         try {
             retirar(m, programada, revision, null);
+        } catch (RuntimeException error) {
+            retirada = false;
+            Log.e("VitalSync", "Error al retirar el aviso", error);
+        }
+        // Un fallo de NotificationManager no debe impedir el siguiente aviso ordinario.
+        try {
             Medicamento actual = datos.obtenerMedicamentoPorId(id);
             if (actual != null) sincronizar(actual, false);
         } catch (RuntimeException error) {
             android.util.Log.e("VitalSync", "Error al sincronizar los avisos", error);
             return Resultado.FALTA_SINCRONIZAR;
         }
-        return Resultado.GUARDADA;
+        return retirada ? Resultado.GUARDADA : Resultado.FALTA_SINCRONIZAR;
     }
 
     void recibir(Intent intent) {
