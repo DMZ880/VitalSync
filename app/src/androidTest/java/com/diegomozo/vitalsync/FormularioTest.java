@@ -13,6 +13,30 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class FormularioTest {
+    @Test public void recrearEdicionNoReponeUnaDosisConfirmada() {
+        android.content.Context app = androidx.test.platform.app.InstrumentationRegistry
+                .getInstrumentation().getTargetContext();
+        com.diegomozo.vitalsync.Controllers.MedicamentoController datos =
+                new com.diegomozo.vitalsync.Controllers.MedicamentoController(app);
+        int id = (int) datos.registrarMedicamento(new com.diegomozo.vitalsync.Models.Medicamento(
+                0, "Prueba de edición", 1, "mg", 5, 8, 1));
+        android.content.Intent intent = new android.content.Intent(app, SegundoActivity.class)
+                .putExtra("ID_MEDICAMENTO", id);
+        try (ActivityScenario<SegundoActivity> escenario = ActivityScenario.launch(intent)) {
+            assertTrue(datos.confirmarToma(datos.obtenerMedicamentoPorId(id), ""));
+            escenario.recreate();
+            escenario.onActivity(a -> a.findViewById(R.id.btnGuardarMedicamento).performClick());
+            assertEquals(4, datos.obtenerMedicamentoPorId(id).getStockTotal(), 0);
+        } finally {
+            new Recordatorios(app).eliminar(id);
+            try (android.database.sqlite.SQLiteDatabase db =
+                         new com.diegomozo.vitalsync.Models.BaseDatosLocal(app).getWritableDatabase()) {
+                db.delete("Toma", "idMedicamento=?", new String[]{"" + id});
+                db.delete("Medicamento", "idMedicamento=?", new String[]{"" + id});
+            }
+        }
+    }
+
     @Test public void validaEnElCampoSinPerderLoEscrito() {
         try (ActivityScenario<SegundoActivity> escenario = ActivityScenario.launch(SegundoActivity.class)) {
             escenario.onActivity(activity -> {

@@ -29,6 +29,7 @@ public class SegundoActivity extends Pantalla {
     private ImageView btnVolver;
     private MedicamentoController controller;
     private Medicamento original;
+    private boolean edicionObsoleta;
     private long seleccion;
     private Button elegir;
     private RadioGroup modo;
@@ -64,6 +65,11 @@ public class SegundoActivity extends Pantalla {
                 return;
             } else {
                 original = m;
+                // Android restaurará los campos escritos, incluido el stock anterior.
+                // Conservar la referencia de edición para detectar una toma concurrente.
+                edicionObsoleta = savedInstanceState != null && (savedInstanceState.getBoolean("obsoleta")
+                        || savedInstanceState.getFloat("stockOriginal", m.getStockTotal()) != m.getStockTotal()
+                        || savedInstanceState.getInt("revisionOriginal", m.getRevision()) != m.getRevision());
                 TextView titulo = findViewById(R.id.tituloMedicamento);
                 titulo.setText("Editar medicamento");
                 btnGuardar.setText("Guardar cambios");
@@ -161,6 +167,11 @@ public class SegundoActivity extends Pantalla {
     }
 
     @Override protected void onSaveInstanceState(Bundle estado) {
+        if (original != null) {
+            estado.putBoolean("obsoleta", edicionObsoleta);
+            estado.putFloat("stockOriginal", original.getStockTotal());
+            estado.putInt("revisionOriginal", original.getRevision());
+        }
         estado.putBoolean("personalizada", original == null || seleccion != original.getProxima());
         estado.putLong("seleccion", seleccion);
         estado.putBoolean("fijo", modo.getCheckedRadioButtonId() == R.id.fijo);
@@ -218,7 +229,7 @@ public class SegundoActivity extends Pantalla {
             int idGuardado;
             if (editar) {
                 idGuardado = idModificar;
-                if (!controller.actualizarMedicamento(med, original)) {
+                if (edicionObsoleta || !controller.actualizarMedicamento(med, original)) {
                     error(etNombre, "El medicamento ha cambiado. Vuelve a abrirlo.");
                     return;
                 }
