@@ -36,9 +36,19 @@ public class MainActivity extends Pantalla {
     private int indiceTomaActual = 0;
     private int tamanoExtra = 0;
 
+    private final Runnable refrescar = () -> {
+        new Recordatorios(this).sincronizarTodos();
+        cargarUI();
+    };
+
+    @Override protected void onPause() {
+        dashboard.removeCallbacks(refrescar);
+        super.onPause();
+    }
+
     private class TomaProgramada implements Comparable<TomaProgramada> {
         Medicamento medicamento;
-        long tiempo;
+        long tiempo, pendiente;
 
         TomaProgramada(Medicamento m, long t) {
             this.medicamento = m;
@@ -63,7 +73,6 @@ public class MainActivity extends Pantalla {
         }
 
         controller = new MedicamentoController(this);
-        new Recordatorios(this).sincronizarTodos();
         lvInventario = findViewById(R.id.lvInventario);
         inventario = savedInstanceState != null ? savedInstanceState.getBoolean("inventario")
                 : getIntent().getBooleanExtra("inventario", false);
@@ -76,17 +85,19 @@ public class MainActivity extends Pantalla {
 
         btnConfirmarToma.setOnClickListener(v -> {
             if (tomasProgramadas != null && !tomasProgramadas.isEmpty()) {
-                Medicamento medActual = tomasProgramadas.get(indiceTomaActual).medicamento;
+                TomaProgramada cita = tomasProgramadas.get(indiceTomaActual);
+                Medicamento medActual = cita.medicamento;
                 if (medActual.getStockTotal() >= medActual.getDosis()) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(this);
                     builder.setTitle("Confirmar toma");
                     builder.setMessage(medActual.getNombre() + " · " +
-                            formatearDosis(medActual.getDosis(), medActual.getFormato()));
+                            formatearDosis(medActual.getDosis(), medActual.getFormato()) + "\n" +
+                            new SimpleDateFormat("dd/MM/yyyy · HH:mm", Locale.ROOT).format(cita.tiempo));
                     EditText input = new EditText(builder.getContext());
                     input.setHint("Nota clínica (opcional)");
                     builder.setView(input);
                     builder.setPositiveButton("Confirmar", (dialog, which) ->
-                            confirmar(medActual, input.getText().toString().trim()));
+                            confirmar(cita, input.getText().toString().trim()));
                     builder.setNegativeButton("Cancelar", null);
 
                     builder.show();
@@ -101,7 +112,7 @@ public class MainActivity extends Pantalla {
                 indiceTomaActual = (indiceTomaActual + 1) % tomasProgramadas.size();
                 actualizarTarjetaToma();
             } else {
-                Toast.makeText(this, "No hay más medicamentos activos", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "No hay más tomas programadas", Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -114,6 +125,7 @@ public class MainActivity extends Pantalla {
     @Override
     protected void onResume() {
         super.onResume();
+        new Recordatorios(this).sincronizarTodos();
         cargarUI();
     }
 
@@ -129,9 +141,10 @@ public class MainActivity extends Pantalla {
         super.onSaveInstanceState(state);
     }
 
-    private void confirmar(Medicamento medicamento, String nota) {
+    private void confirmar(TomaProgramada cita, String nota) {
+        Medicamento medicamento = cita.medicamento;
         try {
-            if (!controller.confirmarToma(medicamento, nota)) {
+            if (!controller.confirmarToma(medicamento, cita.tiempo, cita.pendiente, nota)) {
                 cargarUI();
                 Toast.makeText(this, "El inventario ha cambiado. Revisa la toma.", Toast.LENGTH_LONG).show();
                 return;
@@ -141,7 +154,12 @@ public class MainActivity extends Pantalla {
             return;
         }
         Toast.makeText(this, nota.isEmpty() ? "Toma confirmada" : "Toma y nota registradas", Toast.LENGTH_SHORT).show();
-        actualizarRecordatorio(medicamento.getIdMedicamento());
+        int id = medicamento.getIdMedicamento();
+        Medicamento actual = controller.obtenerMedicamentoPorId(id);
+        if (actual != null) {
+            new Recordatorios(this).actualizar(actual, cita.pendiente == 0 && !actual.esFijo());
+            if (actual.getAvisada() == cita.tiempo) getSystemService(android.app.NotificationManager.class).cancel(id);
+        }
         cargarUI();
     }
 
@@ -226,13 +244,36 @@ public class MainActivity extends Pantalla {
         tomasProgramadas = new ArrayList<>();
         indiceTomaActual = 0;
 
+        dashboard.removeCallbacks(refrescar);
+        long ahora = System.currentTimeMillis();
+        long siguiente = Long.MAX_VALUE;
+        java.util.Map<Integer, Medicamento> activos = new java.util.HashMap<>();
         for (Medicamento m : lista) {
             if (Recordatorios.tieneToma(m)) {
+                activos.put(m.getIdMedicamento(), m);
+                if (m.getProxima() > ahora) siguiente = Math.min(siguiente, m.getProxima());
                 tomasProgramadas.add(new TomaProgramada(m, m.getProxima()));
             }
         }
 
+        if (siguiente != Long.MAX_VALUE) dashboard.postDelayed(refrescar, siguiente - ahora + 100);
+        for (MedicamentoController.Pendiente p : controller.pendientes()) {
+            Medicamento m = activos.get(p.medicamento);
+            if (m == null) continue;
+            TomaProgramada cita = new TomaProgramada(m, p.hora);
+            cita.pendiente = p.id;
+            tomasProgramadas.add(cita);
+        }
         Collections.sort(tomasProgramadas);
+        Intent entrada = getIntent();
+        if (entrada.hasExtra("avisoId")) {
+            for (int i = 0; i < tomasProgramadas.size(); i++) {
+                TomaProgramada t = tomasProgramadas.get(i);
+                if (t.medicamento.getIdMedicamento() == entrada.getIntExtra("avisoId", -1)
+                        && t.tiempo == entrada.getLongExtra("avisoHora", 0)) indiceTomaActual = i;
+            }
+            entrada.removeExtra("avisoId");
+        }
         actualizarTarjetaToma();
 
         seleccionar(inventario ? R.id.nav_box : R.id.nav_home);
@@ -283,6 +324,7 @@ public class MainActivity extends Pantalla {
                     .format(new Date(actual.tiempo));
 
             String dosisFormateada = formatearDosis(actual.medicamento.getDosis(), actual.medicamento.getFormato());
+            valor(R.id.tituloToma, actual.tiempo <= System.currentTimeMillis() ? "Toma pendiente" : "Próxima toma");
             valor(R.id.hora, horaTomaStr);
             tvProximaToma.setText(actual.medicamento.getNombre() + " · " + dosisFormateada);
             tvProximaToma.setAlpha(0.65f);
@@ -295,6 +337,7 @@ public class MainActivity extends Pantalla {
                 btnCambiarToma.setVisibility(View.GONE);
             }
         } else {
+            valor(R.id.tituloToma, "Próxima toma");
             tvProximaToma.setText("No hay ninguna toma programada");
             btnConfirmarToma.setEnabled(false);
             btnCambiarToma.setVisibility(View.GONE);

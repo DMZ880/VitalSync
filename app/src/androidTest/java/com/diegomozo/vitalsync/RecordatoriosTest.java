@@ -57,7 +57,7 @@ public class RecordatoriosTest {
         assertNotNull(pendiente(-11));
     }
 
-    @Test public void desactivarConservaLaHoraYFinalizarLaElimina() {
+    @Test public void desactivarConservaLaHoraYFinalizarCancelaElAviso() {
         Medicamento m = new Medicamento(-10, "A", 1, "ml", 2, 8, 1);
         long hora = System.currentTimeMillis() + 3600000;
         m.horario(hora, hora, 0);

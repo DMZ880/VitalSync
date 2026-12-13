@@ -8,6 +8,25 @@ public class Medicamento {
     private float stockTotal;
     private int frecuenciaHoras;
     private int activo;
+    private boolean fijo;
+    private String zona;
+    private int revision;
+
+    public Medicamento modo(boolean fijo, String zona, int revision) {
+        this.fijo = fijo;
+        this.zona = zona;
+        this.revision = revision;
+        return this;
+    }
+
+    public boolean esFijo() { return fijo; }
+    public String getZona() { return zona; }
+    public int getRevision() { return revision; }
+
+    public long siguienteFija(long despues) {
+        return Pauta.fija(primera, frecuenciaHoras, despues, java.util.TimeZone.getTimeZone(zona));
+    }
+
     private long primera, proxima, avisada;
 
     public Medicamento horario(long inicio, long siguiente, long ultimoAviso) {

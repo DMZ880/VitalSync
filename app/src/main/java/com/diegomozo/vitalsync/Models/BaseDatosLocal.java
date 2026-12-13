@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class BaseDatosLocal extends SQLiteOpenHelper {
 
     private static final String NOMBRE_BD = "vitalsync.db";
-    private static final int VERSION_BD = 4;
+    private static final int VERSION_BD = 5;
     private final Context contexto;
 
     public BaseDatosLocal(Context context) {
@@ -25,6 +25,7 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE Toma (idToma INTEGER PRIMARY KEY AUTOINCREMENT, idMedicamento INTEGER, fechaHoraReal DATETIME, estado TEXT, notaClinica TEXT, FOREIGN KEY(idMedicamento) REFERENCES Medicamento(idMedicamento))");
         db.execSQL("CREATE TABLE Alarma (idAlarma INTEGER PRIMARY KEY AUTOINCREMENT, idMedicamento INTEGER, horaProgramada DATETIME, activa INTEGER, FOREIGN KEY(idMedicamento) REFERENCES Medicamento(idMedicamento))");
         horario(db);
+        modos(db);
     }
 
     @Override
@@ -47,11 +48,22 @@ public class BaseDatosLocal extends SQLiteOpenHelper {
                 while (filas.moveToNext()) {
                     int id = filas.getInt(0);
                     long hora = prefs.getLong("prox_toma_" + id, 0);
-                    if (hora <= 0) hora = ahora + filas.getInt(1) * 3600000L;
-                    db.execSQL("UPDATE Medicamento SET proxima=? WHERE idMedicamento=?", new Object[]{hora, id});
+                    if (hora <= 0) hora = Pauta.relativa(ahora, filas.getInt(1));
+                    db.execSQL("UPDATE Medicamento SET proxima=?, avisada=? WHERE idMedicamento=?",
+                            new Object[]{hora, hora <= ahora ? hora : 0, id});
                 }
             }
         }
+        if (oldVersion < 5 && newVersion >= 5) modos(db);
+    }
+
+    private void modos(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN fijo INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN zona TEXT");
+        db.execSQL("ALTER TABLE Medicamento ADD COLUMN revision INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("ALTER TABLE Toma ADD COLUMN revision INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("DROP INDEX toma_unica");
+        db.execSQL("CREATE UNIQUE INDEX toma_pauta ON Toma(idMedicamento, revision, programada)");
     }
 
     private void horario(SQLiteDatabase db) {

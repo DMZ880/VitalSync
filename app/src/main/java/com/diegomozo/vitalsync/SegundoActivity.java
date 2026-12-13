@@ -2,6 +2,9 @@ package com.diegomozo.vitalsync;
 
 import android.os.Bundle;
 import android.app.DatePickerDialog;
+import android.widget.RadioGroup;
+import java.util.TimeZone;
+import com.diegomozo.vitalsync.Models.Pauta;
 import android.app.TimePickerDialog;
 import java.util.Calendar;
 import java.text.SimpleDateFormat;
@@ -28,6 +31,7 @@ public class SegundoActivity extends Pantalla {
     private Medicamento original;
     private long seleccion;
     private Button elegir;
+    private RadioGroup modo;
     private TextView prevision;
     private int idModificar = -1;
 
@@ -81,7 +85,19 @@ public class SegundoActivity extends Pantalla {
         TextView inicio = findViewById(R.id.inicio);
         inicio.setText(original == null ? "Primera toma" : "Próxima toma");
         seleccion = original == null ? propuesta() : original.getProxima();
-        if (savedInstanceState != null) seleccion = savedInstanceState.getLong("seleccion", seleccion);
+        if (savedInstanceState != null && savedInstanceState.getBoolean("personalizada")) {
+            seleccion = savedInstanceState.getLong("seleccion", seleccion);
+        }
+        modo = findViewById(R.id.modo);
+        boolean fijo = savedInstanceState == null ? original != null && original.esFijo()
+                : savedInstanceState.getBoolean("fijo");
+        modo.check(fijo ? R.id.fijo : R.id.relativo);
+        modo.setOnCheckedChangeListener((grupo, id) -> mostrarHorario());
+        etFrecuencia.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable s) { mostrarHorario(); }
+        });
         elegir.setOnClickListener(v -> elegirFecha());
         mostrarHorario();
         btnVolver.setOnClickListener(v -> finish());
@@ -100,7 +116,28 @@ public class SegundoActivity extends Pantalla {
         elegir.setText(fecha(seleccion) + " · Cambiar");
         String inicio = original != null && original.getPrimera() > 0
                 ? "Inicio de la pauta actual: " + fecha(original.getPrimera()) + "\n" : "";
-        prevision.setText(inicio + "Android puede retrasar los avisos si no permite alarmas exactas.");
+        String vista = "";
+        try {
+            int horas = Cantidades.horas(etFrecuencia.getText().toString());
+            boolean fijo = modo.getCheckedRadioButtonId() == R.id.fijo;
+            boolean mantener = !cambia(horas);
+            TimeZone zona = fijo && mantener ? TimeZone.getTimeZone(original.getZona()) : TimeZone.getDefault();
+            long base = fijo && mantener ? original.getPrimera() : seleccion;
+            long desde = mantener ? Math.max(System.currentTimeMillis(), seleccion) : seleccion;
+            long segunda = fijo ? Pauta.fija(base, horas, desde, zona) : Pauta.relativa(desde, horas);
+            long tercera = fijo ? Pauta.fija(base, horas, segunda, zona) : Pauta.relativa(segunda, horas);
+            vista = fijo ? "Siguientes avisos (" + zona.getID() + ", en hora del móvil)"
+                    : "Siguientes avisos estimados según la confirmación";
+            vista += "\n" + fecha(segunda) + "\n" + fecha(tercera) + "\n";
+        } catch (NumberFormatException ignorada) {
+            // Mientras se escribe aún puede faltar la frecuencia.
+        }
+        prevision.setText(inicio + vista + "Android puede retrasar los avisos si no permite alarmas exactas.");
+    }
+
+    private boolean cambia(int horas) {
+        return original == null || seleccion != original.getProxima() || horas != original.getFrecuenciaHoras()
+                || original.esFijo() != (modo.getCheckedRadioButtonId() == R.id.fijo);
     }
 
     private void elegirFecha() {
@@ -124,7 +161,9 @@ public class SegundoActivity extends Pantalla {
     }
 
     @Override protected void onSaveInstanceState(Bundle estado) {
+        estado.putBoolean("personalizada", original == null || seleccion != original.getProxima());
         estado.putLong("seleccion", seleccion);
+        estado.putBoolean("fijo", modo.getCheckedRadioButtonId() == R.id.fijo);
         super.onSaveInstanceState(estado);
     }
 
@@ -167,20 +206,20 @@ public class SegundoActivity extends Pantalla {
         String formato = spFormato.getSelectedItem().toString();
         Medicamento med = new Medicamento(idModificar, nombre, dosis, formato, stock, frecuencia, 1);
         boolean editar = idModificar != -1;
-        boolean reiniciar = !editar || seleccion != original.getProxima()
-                || frecuencia != original.getFrecuenciaHoras();
-        if (reiniciar && seleccion <= System.currentTimeMillis()) {
+        boolean reiniciar = cambia(frecuencia);
+        if (!Pauta.valida(seleccion, System.currentTimeMillis(), reiniciar)) {
             elegir.requestFocus();
             Toast.makeText(this, "Elige una fecha y hora futuras para iniciar la pauta", Toast.LENGTH_LONG).show();
             return;
         }
-        if (reiniciar) med.horario(seleccion, seleccion, 0);
+        if (reiniciar) med.horario(seleccion, seleccion, 0)
+                .modo(modo.getCheckedRadioButtonId() == R.id.fijo, TimeZone.getDefault().getID(), 0);
         try {
             int idGuardado;
             if (editar) {
                 idGuardado = idModificar;
-                if (!controller.actualizarMedicamento(med)) {
-                    error(etNombre, "El medicamento ya no existe");
+                if (!controller.actualizarMedicamento(med, original)) {
+                    error(etNombre, "El medicamento ha cambiado. Vuelve a abrirlo.");
                     return;
                 }
             } else {

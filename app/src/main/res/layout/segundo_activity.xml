@@ -169,6 +169,38 @@
                     android:layout_height="wrap_content"
                     android:minHeight="48dp"
                     android:layout_marginTop="8dp"/>
+                <RadioGroup
+                    android:id="@+id/modo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <RadioButton
+                        android:id="@+id/fijo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:textColor="@color/ink"
+                        android:text="Horario fijo"/>
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:textColor="@color/muted"
+                        android:text="Los avisos mantienen el horario programado aunque confirmes una toma más tarde"/>
+                    <RadioButton
+                        android:id="@+id/relativo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:textColor="@color/ink"
+                        android:text="Desde la última toma"/>
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:textColor="@color/muted"
+                        android:text="El siguiente aviso se calcula desde el momento en que confirmas la toma"/>
+                </RadioGroup>
                 <TextView
                     android:id="@+id/prevision"
                     android:layout_width="match_parent"

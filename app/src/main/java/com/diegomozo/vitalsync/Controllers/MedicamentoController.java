@@ -10,6 +10,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import com.diegomozo.vitalsync.Models.BaseDatosLocal;
+import com.diegomozo.vitalsync.Models.Pauta;
 import com.diegomozo.vitalsync.Models.Medicamento;
 import com.diegomozo.vitalsync.Models.Cantidades;
 
@@ -26,6 +27,9 @@ public class MedicamentoController {
     }
 
     private static void guardarHorario(ContentValues values, Medicamento m) {
+        values.put("fijo", m.esFijo());
+        values.put("zona", m.getZona());
+        values.put("revision", m.getRevision());
         values.put("primera", m.getPrimera());
         values.put("proxima", m.getProxima());
         values.put("avisada", 0);
@@ -45,7 +49,7 @@ public class MedicamentoController {
         values.put("activo", medicamento.getActivo());
 
         if (medicamento.getProxima() == 0) {
-            long inicio = System.currentTimeMillis() + medicamento.getFrecuenciaHoras() * 3600000L;
+            long inicio = Pauta.relativa(System.currentTimeMillis(), medicamento.getFrecuenciaHoras());
             medicamento.horario(inicio, inicio, 0);
         }
         guardarHorario(values, medicamento);
@@ -80,20 +84,71 @@ public class MedicamentoController {
                 c.getString(c.getColumnIndexOrThrow("formato")), c.getFloat(c.getColumnIndexOrThrow("stockTotal")),
                 c.getInt(c.getColumnIndexOrThrow("frecuenciaHoras")), c.getInt(c.getColumnIndexOrThrow("activo")))
                 .horario(c.getLong(c.getColumnIndexOrThrow("primera")), c.getLong(c.getColumnIndexOrThrow("proxima")),
-                        c.getLong(c.getColumnIndexOrThrow("avisada")));
+                        c.getLong(c.getColumnIndexOrThrow("avisada")))
+                .modo(c.getInt(c.getColumnIndexOrThrow("fijo")) == 1, c.getString(c.getColumnIndexOrThrow("zona")),
+                        c.getInt(c.getColumnIndexOrThrow("revision")));
     }
 
-    public boolean marcarAvisada(int id, long hora) {
-        ContentValues values = new ContentValues();
-        values.put("avisada", hora);
+    private static void pendiente(SQLiteDatabase db, Medicamento m, long hora) {
+        db.execSQL("INSERT OR IGNORE INTO Toma(idMedicamento,revision,programada,estado) VALUES(?,?,?,'Pendiente')",
+                new Object[]{m.getIdMedicamento(), m.getRevision(), hora});
+    }
+
+    // Consumir el aviso y avanzar el reloj fijo es una sola operación, incluso sin permiso.
+    public boolean vencer(Medicamento m, long ahora) {
+        long hora = m.getProxima();
+        if (hora <= 0 || hora > ahora || hora == m.getAvisada()) return false;
         try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
-            return db.update("Medicamento", values,
-                    "idMedicamento=? AND proxima=? AND avisada<>proxima AND activo=1 AND stockTotal>=dosis",
-                    new String[]{String.valueOf(id), String.valueOf(hora)}) == 1;
+            db.beginTransaction();
+            try {
+                ContentValues values = new ContentValues();
+                if (m.esFijo()) {
+                    long siguiente = hora;
+                    do {
+                        hora = siguiente;
+                        pendiente(db, m, hora);
+                        siguiente = m.siguienteFija(hora);
+                    } while (siguiente <= ahora);
+                    values.put("proxima", siguiente);
+                }
+                values.put("avisada", hora);
+                if (db.update("Medicamento", values,
+                        "idMedicamento=? AND revision=? AND proxima=? AND avisada<>proxima AND activo=1 AND stockTotal>=dosis",
+                        new String[]{String.valueOf(m.getIdMedicamento()), String.valueOf(m.getRevision()),
+                                String.valueOf(m.getProxima())}) != 1) return false;
+                db.setTransactionSuccessful();
+                return true;
+            } finally {
+                db.endTransaction();
+            }
         }
     }
 
+    public static final class Pendiente {
+        public final long id, hora;
+        public final int medicamento;
+        Pendiente(Cursor c) {
+            id = c.getLong(0);
+            hora = c.getLong(1);
+            medicamento = c.getInt(2);
+        }
+    }
+
+    public List<Pendiente> pendientes() {
+        List<Pendiente> resultado = new ArrayList<>();
+        try (SQLiteDatabase db = dbHelper.getReadableDatabase();
+             Cursor c = db.rawQuery("SELECT idToma, programada, idMedicamento FROM Toma WHERE estado='Pendiente'", null)) {
+            while (c.moveToNext()) resultado.add(new Pendiente(c));
+        }
+        return resultado;
+    }
+
     public boolean actualizarMedicamento(Medicamento m) {
+        return actualizarMedicamento(m, obtenerMedicamentoPorId(m.getIdMedicamento()));
+    }
+
+    public boolean actualizarMedicamento(Medicamento m, Medicamento anterior) {
+        if (anterior == null) return false;
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("nombre", m.getNombre());
@@ -101,19 +156,45 @@ public class MedicamentoController {
         values.put("formato", m.getFormato());
         values.put("stockTotal", m.getStockTotal());
         values.put("frecuenciaHoras", m.getFrecuenciaHoras());
-        if (m.getProxima() > 0) guardarHorario(values, m);
-        // El estado solo cambia al finalizar o restablecer la receta.
+        db.beginTransaction();
         try {
-            return db.update("Medicamento", values, "idMedicamento=? AND archivado=0",
-                    new String[]{String.valueOf(m.getIdMedicamento())}) == 1;
+            String[] args = {String.valueOf(m.getIdMedicamento())};
+            Medicamento actual;
+            try (Cursor c = db.rawQuery("SELECT * FROM Medicamento WHERE idMedicamento=? AND archivado=0", args)) {
+                if (!c.moveToFirst()) return false;
+                actual = leer(c);
+            }
+            if (actual.getStockTotal() != anterior.getStockTotal()
+                    || actual.getRevision() != anterior.getRevision()) return false;
+            long ahora = System.currentTimeMillis();
+            if (m.getProxima() > 0) {
+                if (actual.getActivo() == 1 && actual.getStockTotal() >= actual.getDosis()
+                        && actual.getProxima() <= ahora) pendiente(db, actual, actual.getProxima());
+                guardarHorario(values, m);
+                values.put("revision", actual.getRevision() + 1);
+            } else if (actual.getStockTotal() < actual.getDosis() && m.getStockTotal() >= m.getDosis()) {
+                reanudar(values, actual, ahora);
+            }
+            if (db.update("Medicamento", values, "idMedicamento=?", args) != 1) return false;
+            db.setTransactionSuccessful();
+            return true;
         } finally {
+            db.endTransaction();
             db.close();
         }
     }
 
+    private static void reanudar(ContentValues values, Medicamento m, long ahora) {
+        if (m.getProxima() > ahora || m.getProxima() == m.getAvisada()) return;
+        values.put("proxima", m.esFijo() ? m.siguienteFija(ahora) : Pauta.relativa(ahora, m.getFrecuenciaHoras()));
+    }
+
     public void cambiarEstadoPrescripcion(int id, int activo) {
+        Medicamento m = obtenerMedicamentoPorId(id);
+        if (m == null) return;
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
+        if (activo == 1) reanudar(values, m, System.currentTimeMillis());
         values.put("activo", activo);
         db.update("Medicamento", values, "idMedicamento=? AND archivado=0", new String[]{String.valueOf(id)});
         db.close();
@@ -131,34 +212,57 @@ public class MedicamentoController {
     }
 
     public boolean confirmarToma(Medicamento seleccionado, String nota) {
+        return confirmarToma(seleccionado, seleccionado.getProxima(), 0, nota);
+    }
+
+    public boolean confirmarToma(Medicamento seleccionado, long hora, long idPendiente, String nota) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         String[] args = {String.valueOf(seleccionado.getIdMedicamento())};
         db.beginTransaction();
         try {
             // El inventario puede haber cambiado mientras estaba abierto el diálogo.
-            try (Cursor fila = db.rawQuery("SELECT stockTotal, dosis, nombre, formato, frecuenciaHoras, proxima " +
+            try (Cursor fila = db.rawQuery("SELECT stockTotal, dosis, nombre, formato, frecuenciaHoras, proxima, revision " +
                     "FROM Medicamento WHERE idMedicamento=? AND activo=1", args)) {
                 if (!fila.moveToFirst() || fila.getFloat(0) != seleccionado.getStockTotal()
                         || fila.getFloat(1) != seleccionado.getDosis()
                         || !seleccionado.getNombre().equals(fila.getString(2))
                         || !seleccionado.getFormato().equals(fila.getString(3))
-                        || fila.getLong(5) != seleccionado.getProxima()
+                        || fila.getInt(6) != seleccionado.getRevision()
                         || fila.getInt(4) != seleccionado.getFrecuenciaHoras()) return false;
+                // El receptor pudo vencer la cita mientras el diálogo estaba abierto.
+                if (idPendiente == 0 && fila.getLong(5) != hora) {
+                    try (Cursor c = db.rawQuery("SELECT idToma FROM Toma WHERE idMedicamento=? AND revision=? " +
+                            "AND programada=? AND estado='Pendiente'", new String[]{args[0],
+                            String.valueOf(seleccionado.getRevision()), String.valueOf(hora)})) {
+                        if (!c.moveToFirst()) return false;
+                        idPendiente = c.getLong(0);
+                    }
+                }
             }
 
             long ahora = System.currentTimeMillis();
             ContentValues stock = new ContentValues();
-            stock.put("proxima", ahora + seleccionado.getFrecuenciaHoras() * 3600000L);
+            if (idPendiente == 0) {
+                long siguiente = seleccionado.esFijo() ? seleccionado.siguienteFija(hora)
+                        : Pauta.relativa(ahora, seleccionado.getFrecuenciaHoras());
+                stock.put("proxima", siguiente);
+                if (!seleccionado.esFijo()) stock.put("revision", seleccionado.getRevision() + 1);
+            }
             stock.put("stockTotal", Cantidades.descontar(seleccionado.getStockTotal(), seleccionado.getDosis()));
             if (db.update("Medicamento", stock, "idMedicamento=?", args) != 1) return false;
 
             ContentValues toma = new ContentValues();
             toma.put("idMedicamento", seleccionado.getIdMedicamento());
-            toma.put("programada", seleccionado.getProxima());
+            toma.put("programada", hora);
             toma.put("fechaHoraReal", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(ahora)));
             toma.put("estado", "Confirmada");
             toma.put("notaClinica", nota);
-            if (db.insertOrThrow("Toma", null, toma) == -1) return false;
+            if (idPendiente == 0) {
+                toma.put("revision", seleccionado.getRevision());
+                db.insertOrThrow("Toma", null, toma);
+            } else if (db.update("Toma", toma,
+                    "idToma=? AND idMedicamento=? AND programada=? AND estado='Pendiente'",
+                    new String[]{String.valueOf(idPendiente), args[0], String.valueOf(hora)}) != 1) return false;
             db.setTransactionSuccessful();
             return true;
         } finally {

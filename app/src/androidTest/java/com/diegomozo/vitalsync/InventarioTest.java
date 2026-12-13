@@ -97,4 +97,94 @@ public class InventarioTest {
             assertEquals(0.3f, controller.obtenerMedicamentoPorId(original.getIdMedicamento()).getStockTotal(), 0);
         }
     }
+
+    private Medicamento programar(long hora, boolean fijo, int frecuencia) {
+        Medicamento m = new Medicamento(original.getIdMedicamento(), "Demo", 0.1f, "ml", 0.3f, frecuencia, 1)
+                .horario(hora, hora, 0).modo(fijo, "Europe/Madrid", 0);
+        assertTrue(controller.actualizarMedicamento(m));
+        return controller.obtenerMedicamentoPorId(m.getIdMedicamento());
+    }
+
+    @Test public void fijaSinConfirmarYConfirmacionAntigua() {
+        long primera = System.currentTimeMillis() + 3600000;
+        Medicamento m = programar(primera, true, 8);
+        int id = m.getIdMedicamento();
+        assertFalse(controller.vencer(m, primera - 1));
+        assertTrue(controller.vencer(m, primera + 60000));
+        assertFalse(controller.vencer(m, primera + 60000));
+        m = controller.obtenerMedicamentoPorId(id);
+        long segunda = m.siguienteFija(primera);
+        assertEquals(segunda, m.getProxima());
+        assertTrue(controller.vencer(m, segunda));
+        m = controller.obtenerMedicamentoPorId(id);
+        assertEquals(2, controller.pendientes().size());
+        MedicamentoController.Pendiente p = controller.pendientes().get(0);
+        assertTrue(controller.confirmarToma(m, p.hora, p.id, "nota"));
+        Medicamento actual = controller.obtenerMedicamentoPorId(id);
+        assertEquals(m.getProxima(), actual.getProxima());
+        assertEquals(segunda, actual.getAvisada());
+        assertFalse(controller.confirmarToma(actual, p.hora, p.id, ""));
+        assertEquals(1, controller.pendientes().size());
+        assertEquals(0.2f, controller.obtenerMedicamentoPorId(id).getStockTotal(), 0);
+    }
+
+    @Test public void relativaPendienteYEdicion() {
+        long hora = System.currentTimeMillis() + 86400000;
+        Medicamento m = programar(hora, false, 8);
+        int id = m.getIdMedicamento();
+        assertTrue(controller.vencer(m, hora));
+        assertFalse(controller.vencer(m, hora + 86400000));
+        assertTrue(controller.actualizarMedicamento(new Medicamento(id, "Nuevo", 0.1f, "ml", 1, 8, 1)));
+        assertEquals(hora, controller.obtenerMedicamentoPorId(id).getProxima());
+        m = programar(hora + 12345, true, 6);
+        assertTrue(m.esFijo());
+        assertEquals(6, m.getFrecuenciaHoras());
+        assertEquals(hora + 12345, m.getProxima());
+        controller.cambiarEstadoPrescripcion(id, 0);
+        assertFalse(controller.vencer(m, hora + 12345));
+        controller.cambiarEstadoPrescripcion(id, 1);
+        assertEquals(m.getProxima(), controller.obtenerMedicamentoPorId(id).getProxima());
+    }
+
+    @Test public void migraDesdeTresSinPerderNotasNiVencidas() {
+        int id = 1900044;
+        android.content.SharedPreferences prefs = contexto.getSharedPreferences("VitalSyncPrefs", 0);
+        String clave = "prox_toma_" + id;
+        long hora = System.currentTimeMillis() - 300000;
+        prefs.edit().putLong(clave, hora).commit();
+        try (android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.create(null)) {
+            db.execSQL("CREATE TABLE Medicamento(idMedicamento INTEGER PRIMARY KEY, frecuenciaHoras INTEGER, activo INTEGER, stockTotal REAL, archivado INTEGER)");
+            db.execSQL("INSERT INTO Medicamento VALUES (1900044,8,1,7,0),(1900045,6,0,9,0),(1900046,4,0,1,1)");
+            db.execSQL("CREATE TABLE Toma(idMedicamento INTEGER, estado TEXT, notaClinica TEXT)");
+            db.execSQL("INSERT INTO Toma VALUES (1900044,'Confirmada','nota'),(1900044,'Confirmada','otra')");
+            helper.onUpgrade(db, 3, 5);
+            assertEquals(hora, android.database.DatabaseUtils.longForQuery(db,
+                    "SELECT proxima FROM Medicamento WHERE fijo=0 AND stockTotal=7 AND activo=1", null));
+            assertEquals(2, android.database.DatabaseUtils.longForQuery(db,
+                    "SELECT COUNT(*) FROM Medicamento WHERE activo=0", null));
+            assertEquals(2, android.database.DatabaseUtils.longForQuery(db,
+                    "SELECT COUNT(*) FROM Toma WHERE estado='Confirmada' AND notaClinica IN ('nota','otra')", null));
+        } finally {
+            prefs.edit().remove(clave).commit();
+        }
+    }
+
+    @Test public void altaPersonalizadaYReposicion() {
+        long primera = System.currentTimeMillis() + 86400000;
+        Medicamento nuevo = new Medicamento(0, "Prueba", 1, "ml", 1, 7, 1)
+                .horario(primera, primera, 0).modo(true, "Europe/Madrid", 0);
+        int id = (int) controller.registrarMedicamento(nuevo);
+        Medicamento guardado = controller.obtenerMedicamentoPorId(id);
+        assertEquals(primera, guardado.getPrimera());
+        assertEquals(primera, guardado.getProxima());
+        assertTrue(controller.confirmarToma(guardado, "nota"));
+        Medicamento agotado = controller.obtenerMedicamentoPorId(id);
+        assertFalse(Recordatorios.tieneToma(agotado));
+        assertTrue(controller.actualizarMedicamento(new Medicamento(id, "Prueba", 1, "ml", 2, 7, 1)));
+        Medicamento repuesto = controller.obtenerMedicamentoPorId(id);
+        assertTrue(Recordatorios.tieneToma(repuesto));
+        assertEquals(agotado.getProxima(), repuesto.getProxima());
+        assertFalse(controller.confirmarToma(repuesto, primera, 0, ""));
+        assertEquals(2, controller.obtenerMedicamentoPorId(id).getStockTotal(), 0);
+    }
 }

@@ -29,9 +29,13 @@ final class Recordatorios {
     }
 
     void sincronizarTodos() {
+        // Eliminar las claves antiguas solo después de abrir la base ya migrada.
+        SharedPreferences.Editor limpieza = prefs.edit();
         for (Medicamento m : new MedicamentoController(context).obtenerMedicamentos()) {
+            limpieza.remove("prox_toma_" + m.getIdMedicamento());
             actualizar(m, false);
         }
+        limpieza.apply();
     }
 
     void eliminar(int id) {
@@ -50,22 +54,40 @@ final class Recordatorios {
     }
 
     void actualizar(Medicamento m, boolean reiniciar) {
+        actualizar(m, reiniciar, false);
+    }
+
+    private void actualizar(Medicamento m, boolean reiniciar, boolean entregadaPorAndroid) {
         int id = m.getIdMedicamento();
         if (!tieneToma(m)) {
             eliminar(id);
             return;
         }
-        long hora = m.getProxima();
         long ahora = System.currentTimeMillis();
         if (reiniciar) cancelar(id);
-        if (!prefs.getBoolean("notificacionesActivas", true)) {
+        boolean activas = prefs.getBoolean("notificacionesActivas", true);
+        long hora = m.getProxima();
+        if (hora <= ahora) {
+            MedicamentoController datos = new MedicamentoController(context);
+            if (datos.vencer(m, ahora)) {
+                Medicamento actual = datos.obtenerMedicamentoPorId(id);
+                if (actual.esFijo()) actualizar(actual, false);
+                // Una recuperación tras varias citas no debe generar una ráfaga.
+                // Si Android retrasó la entrega, mantener el aviso incluso fuera de la ventana.
+                if (activas && (entregadaPorAndroid || ahora - actual.getAvisada() < 3600000L)) {
+                    Alarma.mostrar(context, actual);
+                }
+            }
+            if (!activas) cancelar(id);
+            return;
+        }
+        if (!activas) {
             cancelar(id);
             return;
         }
-        // No volver a avisar de tomas vencidas al abrir la app o reiniciar el móvil.
-        if (hora <= ahora) return;
 
-        Intent intent = new Intent(context, Alarma.class).putExtra("id", id).putExtra("hora", hora);
+        Intent intent = new Intent(context, Alarma.class).putExtra("id", id).putExtra("hora", hora)
+                .putExtra("revision", m.getRevision());
         // El id identifica el mismo PendingIntent aunque cambie la hora.
         PendingIntent aviso = PendingIntent.getBroadcast(context, id, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -80,9 +102,8 @@ final class Recordatorios {
         alarmas.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, hora, aviso);
     }
 
-    boolean vigente(int id, long hora) {
-        return hora > 0 && hora <= System.currentTimeMillis()
-                && prefs.getBoolean("notificacionesActivas", true)
-                && new MedicamentoController(context).marcarAvisada(id, hora);
+    void recibir(int id, long hora, int revision) {
+        Medicamento m = new MedicamentoController(context).obtenerMedicamentoPorId(id);
+        if (m != null && m.getProxima() == hora && m.getRevision() == revision) actualizar(m, false, true);
     }
 }
