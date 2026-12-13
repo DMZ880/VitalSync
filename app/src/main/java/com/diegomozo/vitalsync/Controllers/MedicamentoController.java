@@ -51,7 +51,7 @@ public class MedicamentoController {
     public List<Medicamento> obtenerMedicamentos() {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
         List<Medicamento> lista = new ArrayList<>();
-        Cursor cursor = db.rawQuery("SELECT * FROM Medicamento", null);
+        Cursor cursor = db.rawQuery("SELECT * FROM Medicamento WHERE archivado=0", null);
 
         if (cursor.moveToFirst()) {
             do {
@@ -74,7 +74,7 @@ public class MedicamentoController {
 
     public Medicamento obtenerMedicamentoPorId(int id) {
         SQLiteDatabase db = dbHelper.getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT * FROM Medicamento WHERE idMedicamento=?", new String[]{String.valueOf(id)});
+        Cursor cursor = db.rawQuery("SELECT * FROM Medicamento WHERE idMedicamento=? AND archivado=0", new String[]{String.valueOf(id)});
         Medicamento med = null;
         if (cursor.moveToFirst()) {
             med = new Medicamento(
@@ -102,7 +102,7 @@ public class MedicamentoController {
         values.put("frecuenciaHoras", m.getFrecuenciaHoras());
         // El estado solo cambia al finalizar o restablecer la receta.
         try {
-            return db.update("Medicamento", values, "idMedicamento=?",
+            return db.update("Medicamento", values, "idMedicamento=? AND archivado=0",
                     new String[]{String.valueOf(m.getIdMedicamento())}) == 1;
         } finally {
             db.close();
@@ -113,8 +113,19 @@ public class MedicamentoController {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("activo", activo);
-        db.update("Medicamento", values, "idMedicamento=?", new String[]{String.valueOf(id)});
+        db.update("Medicamento", values, "idMedicamento=? AND archivado=0", new String[]{String.valueOf(id)});
         db.close();
+    }
+
+    public boolean eliminarDeLista(int id) {
+        ContentValues values = new ContentValues();
+        values.put("archivado", 1);
+        values.put("activo", 0);
+        try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
+            return db.update("Medicamento", values,
+                    "idMedicamento=? AND archivado=0 AND (activo=0 OR stockTotal<=0)",
+                    new String[]{String.valueOf(id)}) == 1;
+        }
     }
 
     public boolean confirmarToma(Medicamento seleccionado, String nota) {
