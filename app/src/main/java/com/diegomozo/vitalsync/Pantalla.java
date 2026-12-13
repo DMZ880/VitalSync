@@ -72,7 +72,7 @@ public abstract class Pantalla extends AppCompatActivity {
             ((ImageView) tab.getChildAt(0)).setColorFilter(color);
             TextView label = (TextView) tab.getChildAt(1);
             label.setTextColor(color);
-            label.setTypeface(null, activo ? 1 : 0);
+            label.setTypeface(null, activo ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
     }
 }

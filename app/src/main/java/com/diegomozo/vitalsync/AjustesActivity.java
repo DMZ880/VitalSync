@@ -87,27 +87,43 @@ public class AjustesActivity extends Pantalla {
     }
 
     private void borrarDatos() {
+        try {
+            synchronized (Recordatorios.TURNO) {
+                limpiarRecordatorios();
+            }
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "No se pudieron borrar todos los datos.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        Toast.makeText(this, "Todos los datos han sido borrados", Toast.LENGTH_LONG).show();
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
+    }
+
+    private void limpiarRecordatorios() {
         Recordatorios recordatorios = new Recordatorios(this);
         for (com.diegomozo.vitalsync.Models.Medicamento m :
                 new com.diegomozo.vitalsync.Controllers.MedicamentoController(this).obtenerMedicamentos()) {
             recordatorios.eliminar(m.getIdMedicamento());
         }
         BaseDatosLocal dbHelper = new BaseDatosLocal(this);
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        db.execSQL("DELETE FROM Toma");
-        db.execSQL("DELETE FROM Alarma");
-        db.execSQL("DELETE FROM Medicamento");
-        db.close();
+        try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
+            db.beginTransaction();
+            try {
+                db.execSQL("DELETE FROM Toma");
+                db.execSQL("DELETE FROM Alarma");
+                db.execSQL("DELETE FROM Medicamento");
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        }
 
         SharedPreferences.Editor editor = getSharedPreferences("VitalSyncPrefs", Context.MODE_PRIVATE).edit();
         editor.clear().putBoolean("oscuro", getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE).getBoolean("oscuro", false));
         editor.apply();
-
-        Toast.makeText(this, "Todos los datos han sido borrados", Toast.LENGTH_LONG).show();
-
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        startActivity(intent);
-        finish();
     }
 }

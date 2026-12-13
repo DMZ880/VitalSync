@@ -38,16 +38,17 @@ public class RecordatoriosTest {
 
     @Test public void reemplazaElAvisoSinAfectarAOtroMedicamento() {
         Medicamento m = new Medicamento(-10, "A", 1, "ml", 2, 8, 1);
+        long hora = System.currentTimeMillis() + 3600000;
+        m.horario(hora, hora, 0);
         avisos.actualizar(m, true);
         PendingIntent primero = pendiente(-10);
         assertNotNull(primero);
-        long hora = prefs.getLong("prox_toma_-10", 0);
         avisos.actualizar(m, false);
-        assertEquals(hora, prefs.getLong("prox_toma_-10", 0));
-        avisos.actualizar(new Medicamento(-10, "A", 1, "ml", 2, 12, 1), true);
-        assertTrue(prefs.getLong("prox_toma_-10", 0) > hora);
-        assertEquals(primero, pendiente(-10));
-        avisos.actualizar(new Medicamento(-11, "B", 1, "ml", 2, 8, 1), true);
+        assertEquals(hora, m.getProxima());
+        avisos.actualizar(new Medicamento(-10, "A", 1, "ml", 2, 12, 1).horario(hora, hora + 1000, 0), true);
+        assertNotNull(pendiente(-10));
+        assertNotEquals(primero, pendiente(-10));
+        avisos.actualizar(new Medicamento(-11, "B", 1, "ml", 2, 8, 1).horario(hora, hora, 0), true);
         assertNotNull(pendiente(-11));
         assertNotEquals(primero, pendiente(-11));
         avisos.actualizar(new Medicamento(-10, "A", 1, "ml", 0.5f, 12, 1), true);
@@ -56,17 +57,18 @@ public class RecordatoriosTest {
         assertNotNull(pendiente(-11));
     }
 
-    @Test public void desactivarConservaLaHoraYFinalizarLaElimina() {
+    @Test public void desactivarConservaLaHoraYFinalizarCancelaElAviso() {
         Medicamento m = new Medicamento(-10, "A", 1, "ml", 2, 8, 1);
+        long hora = System.currentTimeMillis() + 3600000;
+        m.horario(hora, hora, 0);
         avisos.actualizar(m, true);
-        long hora = prefs.getLong("prox_toma_-10", 0);
         prefs.edit().putBoolean("notificacionesActivas", false).apply();
         avisos.actualizar(m, false);
         assertNull(pendiente(-10));
         prefs.edit().putBoolean("notificacionesActivas", true).apply();
         avisos.actualizar(m, false);
         assertNotNull(pendiente(-10));
-        assertEquals(hora, prefs.getLong("prox_toma_-10", 0));
+        assertEquals(hora, m.getProxima());
         avisos.actualizar(new Medicamento(-10, "A", 1, "ml", 2, 8, 0), false);
         assertNull(pendiente(-10));
         assertFalse(prefs.contains("prox_toma_-10"));

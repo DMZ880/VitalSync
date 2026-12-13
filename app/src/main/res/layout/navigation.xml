@@ -1,4 +1,5 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
@@ -20,7 +21,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_home"
-            android:tint="@color/muted"/>
+            app:tint="@color/muted"/>
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -43,7 +44,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_box"
-            android:tint="@color/muted"/>
+            app:tint="@color/muted"/>
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -66,7 +67,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:src="@drawable/ic_add"
-            android:tint="@color/on_accent"
+            app:tint="@color/on_accent"
             android:background="@drawable/bg_accent"
             android:padding="9dp"
             android:contentDescription="Añadir medicamento"/>
@@ -84,7 +85,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_notes"
-            android:tint="@color/muted"/>
+            app:tint="@color/muted"/>
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -107,7 +108,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_settings"
-            android:tint="@color/muted"/>
+            app:tint="@color/muted"/>
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

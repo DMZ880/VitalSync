@@ -1,4 +1,5 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -21,7 +22,7 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:src="@drawable/logo"
-                android:tint="@color/white"
+                app:tint="@color/white"
                 android:layout_marginStart="6dp"/>
             <TextView
                 android:layout_width="match_parent"
@@ -34,6 +35,12 @@
                 android:layout_marginStart="10dp"/>
         </LinearLayout>
     </LinearLayout>
+    <Button
+        android:id="@+id/verOmisiones"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Ver tomas omitidas"/>
     <ListView
         android:layout_width="match_parent"
         android:layout_height="0dp"

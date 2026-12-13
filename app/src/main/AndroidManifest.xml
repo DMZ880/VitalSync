@@ -15,6 +15,11 @@
         android:roundIcon="@drawable/logo"
         android:supportsRtl="true"
         android:theme="@style/Theme.DiegoMozo_TFG_VitalSync">
+        <activity android:name=".PosponerActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/SelectorAviso" />
         <activity
             android:name=".NotasActivity"
             android:exported="false" />
@@ -34,11 +39,16 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".ConfirmarToma" android:exported="false" />
         <receiver
             android:name=".Alarma"
             android:exported="false">
             <intent-filter>
+                <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
+                <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>

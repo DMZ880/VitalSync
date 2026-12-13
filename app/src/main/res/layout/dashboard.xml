@@ -1,4 +1,5 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -23,11 +24,14 @@
                 <ImageView
                     android:layout_width="24dp"
                     android:layout_height="24dp"
+                    android:id="@+id/iconoToma"
+                    android:importantForAccessibility="no"
                     android:src="@drawable/ic_clock"
-                    android:tint="@color/accent"/>
+                    app:tint="@color/accent"/>
                 <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:id="@+id/tituloToma"
                     android:text="Próxima toma"
                     android:textColor="@color/accent"
                     android:textSize="16sp"
@@ -37,7 +41,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:src="@drawable/ic_next"
-                    android:tint="@color/accent"
+                    app:tint="@color/accent"
                     android:id="@+id/btnCambiarToma"
                     android:padding="12dp"
                     android:contentDescription="Ver otra toma"
@@ -59,12 +63,46 @@
                 android:textSize="19sp"
                 android:fontFamily="sans-serif-medium"
                 android:layout_marginTop="4dp"/>
+            <TextView
+                android:id="@+id/tiempoToma"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textSize="16sp"
+                android:fontFamily="sans-serif-medium"/>
+            <TextView
+                android:id="@+id/aplazamiento"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                app:drawableStartCompat="@drawable/ic_clock"
+                app:drawableTint="@color/ink"
+                android:drawablePadding="6dp"
+                android:gravity="center_vertical"
+                android:textColor="@color/ink"
+                android:textSize="14sp"
+                android:visibility="gone"/>
+            <TextView
+                android:id="@+id/contadorPendientes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/ink"
+                android:textSize="14sp"/>
             <Button
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:id="@+id/btnConfirmarToma"
                 android:text="Confirmar toma"
                 android:layout_marginTop="12dp"/>
+            <Button
+                android:id="@+id/btnOmitirToma"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:visibility="gone"
+                android:text="Omitir toma"/>
         </LinearLayout>
         <TextView
             android:layout_width="match_parent"
