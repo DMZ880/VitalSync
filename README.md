@@ -2,17 +2,42 @@
   <img src="app/src/main/res/drawable/logo.png" width="104" alt="Logotipo de VitalSync">
 </p>
 
-# VitalSync
+<h1 align="center">VitalSync</h1>
 
-**VitalSync es una aplicación Android para organizar la medicación, registrar las tomas y controlar las existencias.** Inicio reúne las citas, el resumen diario y el inventario. Puedes confirmar una toma, registrar una omisión o posponer un aviso.
+<p align="center">
+  <a href="https://github.com/DMZ880/VitalSync/releases/latest"><img src="https://img.shields.io/github/v/release/DMZ880/VitalSync?label=Versi%C3%B3n&amp;color=3D6B50" alt="Última versión estable"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3D6B50" alt="Android 7.0 o posterior">
+  <img src="https://img.shields.io/badge/Java-11-B45309" alt="Java 11">
+  <img src="https://img.shields.io/badge/SQLite-003B57" alt="SQLite">
+</p>
+
+<p align="center">
+  Organiza tu medicación, registra las tomas y controla las existencias desde tu dispositivo Android.
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/DMZ880/VitalSync/releases/latest">⬇ Descargar la última versión estable</a></strong>
+  · <a href="#instalación-en-android">Cómo instalarla</a>
+  · <a href="CHANGELOG.md">Historial de versiones</a>
+</p>
+
+Proyecto de fin de ciclo de Desarrollo de Aplicaciones Multiplataforma (DAM), desarrollado por [Diego Mozo](https://github.com/DMZ880). VitalSync guarda los datos en el dispositivo y funciona sin cuenta de usuario ni servidor propio.
 
 > VitalSync no sustituye las indicaciones del profesional sanitario.
 
-Proyecto de fin de ciclo de Desarrollo de Aplicaciones Multiplataforma (DAM), desarrollado por [Diego Mozo](https://github.com/DMZ880). Funciona sin cuenta de usuario ni servidor propio.
+**Índice** · [Capturas](#capturas) · [Instalación](#instalación-en-android) · [Uso](#cómo-usar-la-aplicación) · [Inventario](#inventario-y-ajustes) · [Avisos y limitaciones](#avisos-y-limitaciones-conocidas) · [Compilación](#ejecutar-el-proyecto) · [Pruebas](#pruebas) · [Código](#estructura-del-código)
+
+## Capturas
+
+| Alta de medicamento | Primera toma y horario | Toma pendiente |
+| :---: | :---: | :---: |
+| ![Formulario de alta](docs/capturas/Alta.png) | ![Elección de horario](docs/capturas/Modo.png) | ![Resumen diario con una cita pendiente](docs/capturas/Pendiente.png) |
+
+Capturas del emulador durante las pruebas de la rama principal con datos de ejemplo.
 
 ## Instalación en Android
 
-[Descargar VitalSync v1.0.0](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk) · [SHA-256](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk.sha256) · [Historial de versiones](CHANGELOG.md)
+[Descargar VitalSync v1.0.0](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk) · [SHA-256](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk.sha256)
 
 Requiere **Android 7.0 (API 24) o posterior**. El paquete es `com.diegomozo.vitalsync`.
 
@@ -22,14 +47,6 @@ Requiere **Android 7.0 (API 24) o posterior**. El paquete es `com.diegomozo.vita
 1. Descarga la APK desde GitHub Releases. Puedes comparar el resultado de `Get-FileHash .\VitalSync-v1.0.0.apk -Algorithm SHA256` en PowerShell con el archivo de verificación.
 2. Abre la APK y autoriza la instalación desde esa fuente si Android lo solicita. Puedes retirar el permiso después.
 3. Abre VitalSync, permite las notificaciones y revisa el acceso a alarmas exactas si está disponible.
-
-## Capturas
-
-| Alta de medicamento | Primera toma y horario | Toma pendiente |
-| :---: | :---: | :---: |
-| ![Formulario de alta](docs/capturas/Alta.png) | ![Elección de horario](docs/capturas/Modo.png) | ![Resumen diario con una cita pendiente](docs/capturas/Pendiente.png) |
-
-Capturas del emulador durante las pruebas de la rama principal con datos de ejemplo.
 
 ## Cómo usar la aplicación
 
