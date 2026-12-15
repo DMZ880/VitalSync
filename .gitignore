@@ -13,3 +13,15 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Firma y datos locales
+*.jks
+*.keystore
+*.p12
+*.dpapi
+keystore.properties
+*.apk
+*.idsig
+*.db
+*.sqlite
+*.lnk

@@ -10,6 +10,27 @@
 
 Proyecto de fin de ciclo de Desarrollo de Aplicaciones Multiplataforma (DAM), desarrollado por [Diego Mozo](https://github.com/DMZ880). Funciona sin cuenta de usuario ni servidor propio.
 
+## Instalación en Android
+
+[Descargar VitalSync v1.0.0](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk) · [SHA-256](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk.sha256) · [Historial de versiones](CHANGELOG.md)
+
+Requiere **Android 7.0 (API 24) o posterior**. El paquete es `com.diegomozo.vitalsync`.
+
+> [!WARNING]
+> Si tienes una compilación de depuración, conserva tus datos antes de cambiar de firma. Android impide instalar esta versión encima y desinstalar elimina los datos privados. VitalSync no ofrece importación automática del historial.
+
+1. Descarga la APK desde GitHub Releases. Puedes comparar el resultado de `Get-FileHash .\VitalSync-v1.0.0.apk -Algorithm SHA256` en PowerShell con el archivo de verificación.
+2. Abre la APK y autoriza la instalación desde esa fuente si Android lo solicita. Puedes retirar el permiso después.
+3. Abre VitalSync, permite las notificaciones y revisa el acceso a alarmas exactas si está disponible.
+
+## Capturas
+
+| Alta de medicamento | Primera toma y horario | Toma pendiente |
+| :---: | :---: | :---: |
+| ![Formulario de alta](docs/capturas/Alta.png) | ![Elección de horario](docs/capturas/Modo.png) | ![Resumen diario con una cita pendiente](docs/capturas/Pendiente.png) |
+
+Capturas del emulador durante las pruebas de la rama principal con datos de ejemplo.
+
 ## Cómo usar la aplicación
 
 1. Pulsa **+** y escribe el nombre, la dosis, las existencias y el intervalo en horas enteras positivas. Usa la misma unidad para dosis y stock (mg, ml, pastillas, gotas o g). Admite coma o punto decimal. La dosis debe ser positiva y el stock puede ser cero.
@@ -36,7 +57,7 @@ Al editar nombre o existencias se conserva el horario mientras siga habiendo dos
 - **Stock bajo** aparece cuando queda un 20 % o menos de la cantidad inicial estimada de un medicamento activo. La aplicación estima esa cantidad sumando al stock actual las tomas confirmadas multiplicadas por la dosis actual.
 - **Ajustes** permite cambiar el tamaño de letra de la tarjeta de próxima toma, activar o desactivar los avisos y borrar los datos locales previa confirmación.
 
-## Cómo funcionan los avisos
+## Avisos y limitaciones conocidas
 
 VitalSync muestra una notificación por medicamento. Toca el cuerpo para abrir la cita en Inicio. **Confirmar toma** registra la administración sin nota desde el panel, con el dispositivo desbloqueado. Las acciones caducadas se rechazan.
 
@@ -71,7 +92,24 @@ Para generar una APK de depuración desde la raíz del proyecto, usa el Gradle W
 
 La APK se genera en `app/build/outputs/apk/debug/app-debug.apk`.
 
+Para compilar la variante de producción y validarla en Windows, ejecuta `.\gradlew.bat assembleRelease testReleaseUnitTest lintRelease`. El resultado es `app/build/outputs/apk/release/app-release-unsigned.apk`. La firma se realiza fuera del proyecto con `apksigner`. La clave privada se conserva por separado.
+
 ## Pruebas
+
+### Resultados y alcance
+
+| Validación | Resultado |
+| --- | --- |
+| v1.0.0 · Pruebas unitarias de release | 15/15 |
+| v1.0.0 · Lint de release | 0 errores y 112 advertencias |
+| v1.0.0 · APK firmada en emulador Android 17 (API 37) | Instalación y arranque en frío de Inicio correctos |
+| Fase previa · Pruebas instrumentadas | 36/36 en Android 16 y 36/36 en Android 17 |
+| Fase previa · Moto G56 5G con Android 15 | 11/11 pruebas funcionales y aviso con ahorro de batería correctos |
+| Fase previa · Actualización en emulador | Datos conservados de 1.0 a 1.0.1 con firma de depuración |
+
+La prueba de actualización solo cubre instalaciones con la misma firma. Las pruebas previas corresponden a compilaciones de desarrollo.
+
+### Ejecución de las pruebas
 
 Desde PowerShell, ejecuta las tareas con el JDK de Android Studio. Comprueba con ADB que el único destino conectado sea un emulador desechable. La tarea instrumentada instala y desinstala la aplicación.
 
