@@ -16,12 +16,26 @@ import com.diegomozo.vitalsync.Models.Medicamento;
 
 public class InventarioAdapter extends ArrayAdapter<Medicamento> {
 
-    private final Map<Integer, Integer> porcentajes;
+    static final class Stock {
+        final int porcentaje;
+        final String referencia;
+
+        Stock(Medicamento m, int confirmadas) {
+            java.math.BigDecimal disponible = new java.math.BigDecimal(Float.toString(m.getStockTotal()));
+            java.math.BigDecimal dosis = new java.math.BigDecimal(Float.toString(m.getDosis()));
+            java.math.BigDecimal total = disponible.add(dosis.multiply(java.math.BigDecimal.valueOf(confirmadas)));
+            referencia = total.stripTrailingZeros().toPlainString().replace('.', ',');
+            porcentaje = total.signum() > 0 ? disponible.movePointRight(2)
+                    .divide(total, 0, java.math.RoundingMode.HALF_UP).intValue() : 0;
+        }
+    }
+
+    private final Map<Integer, Stock> existencias;
     private int tamanoExtra;
 
-    public InventarioAdapter(Context context, List<Medicamento> medicamentos, Map<Integer, Integer> porcentajes) {
+    public InventarioAdapter(Context context, List<Medicamento> medicamentos, Map<Integer, Stock> existencias) {
         super(context, 0, medicamentos);
-        this.porcentajes = porcentajes;
+        this.existencias = existencias;
         SharedPreferences prefs = context.getSharedPreferences("VitalSyncPrefs", Context.MODE_PRIVATE);
         tamanoExtra = prefs.getInt("tamanoExtra", 0);
     }
@@ -42,16 +56,25 @@ public class InventarioAdapter extends ArrayAdapter<Medicamento> {
         tvNombreInv.setTextSize(18 + tamanoExtra);
         detalle.setTextSize(14 + tamanoExtra);
         cantidad.setTextSize(14 + tamanoExtra);
-        int porcentaje = porcentajes.get(med.getIdMedicamento());
+        Stock stock = existencias.get(med.getIdMedicamento());
+        int porcentaje = stock.porcentaje;
         boolean bajo = med.getActivo() == 1 && (porcentaje <= 20 || med.getStockTotal() < med.getDosis());
-        int color = getContext().getColor(bajo ? R.color.danger : R.color.accent);
+        boolean finalizada = med.getActivo() != 1;
+        int color = getContext().getColor(finalizada ? R.color.texto_finalizada : bajo ? R.color.danger : R.color.accent);
+        convertView.setBackgroundTintList(finalizada
+                ? ColorStateList.valueOf(getContext().getColor(R.color.finalizada)) : null);
+        android.widget.ImageView icono = convertView.findViewById(R.id.iconoReceta);
+        icono.setImageTintList(ColorStateList.valueOf(color));
+        tvNombreInv.setTextColor(finalizada ? color : getContext().getColor(R.color.ink));
+        detalle.setTextColor(finalizada ? color : getContext().getColor(R.color.muted));
         tvNombreInv.setText(med.getNombre());
         tvPorcentaje.setText(porcentaje + " %");
         tvPorcentaje.setTextColor(color);
         detalle.setText(unidades(med.getDosis(), med.getFormato()) + " · Cada " + med.getFrecuenciaHoras() + " h");
-        cantidad.setText((med.getActivo() != 1 ? "Finalizado" : bajo ? "Por reponer" : "Disponible")
-                + " · " + unidades(med.getStockTotal(), med.getFormato()));
-        cantidad.setTextColor(bajo ? color : getContext().getColor(R.color.muted));
+        cantidad.setText((finalizada ? "Receta finalizada" : bajo ? "Por reponer" : "Disponible")
+                + " · " + Cantidades.mostrar(med.getStockTotal()).replace('.', ',') + " de "
+                + stock.referencia + " " + med.getFormato());
+        cantidad.setTextColor(finalizada || bajo ? color : getContext().getColor(R.color.muted));
         pbStock.setProgress(porcentaje);
         pbStock.setProgressTintList(ColorStateList.valueOf(color));
         return convertView;

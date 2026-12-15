@@ -210,7 +210,7 @@ class Recordatorios {
         // Solo las alarmas reutilizan el identificador de su ranura, nunca las acciones.
         PendingIntent aviso = PendingIntent.getBroadcast(context, id, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmas.canScheduleExactAlarms()) {
+        if (permiteExactas(context)) {
             try {
                 alarmas.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, hora, aviso);
                 return;
@@ -219,6 +219,11 @@ class Recordatorios {
             }
         }
         alarmas.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, hora, aviso);
+    }
+
+    static boolean permiteExactas(Context context) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || context.getSystemService(AlarmManager.class).canScheduleExactAlarms();
     }
 
     boolean bloqueado() {
