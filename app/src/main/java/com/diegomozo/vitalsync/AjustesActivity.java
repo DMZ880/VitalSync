@@ -66,11 +66,18 @@ public class AjustesActivity extends Pantalla {
 
         swNotificaciones.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit().putBoolean("notificacionesActivas", isChecked).apply();
+            mostrarPrecision(findViewById(R.id.precision), false);
             new Recordatorios(this).sincronizarTodos();
         });
 
         btnBorrarDatos.setOnClickListener(v -> mostrarDialogoConfirmacion());
 
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        mostrarPrecision(findViewById(R.id.precision), false);
+        new Recordatorios(this).sincronizarTodos();
     }
 
     private void mostrarDialogoConfirmacion() {

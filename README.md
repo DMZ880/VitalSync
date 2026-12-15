@@ -71,10 +71,12 @@ Al editar nombre o existencias se conserva el horario mientras siga habiendo dos
 ## Inventario y ajustes
 
 - **Mi inventario** permite consultar la cantidad restante, la frecuencia y el estado de cada receta. Toca un medicamento para modificarlo, finalizar la receta o restablecerla. Editar las existencias de una receta finalizada conserva su estado.
-- **Stock bajo** aparece cuando queda un 20 % o menos de la cantidad inicial estimada de un medicamento activo. La aplicación estima esa cantidad sumando al stock actual las tomas confirmadas multiplicadas por la dosis actual.
+- **Stock bajo** aparece cuando queda un 20 % o menos de la cantidad inicial estimada de un medicamento activo. El inventario muestra la cantidad disponible y la referencia estimada. La aplicación calcula esa referencia sumando al stock actual las tomas confirmadas multiplicadas por la dosis actual.
 - **Ajustes** permite cambiar el tamaño de letra de la tarjeta de próxima toma, activar o desactivar los avisos y borrar los datos locales previa confirmación.
 
 ## Avisos y limitaciones conocidas
+
+En la versión 1.0.1, Inicio y Ajustes permiten revisar los bloqueos de notificaciones, las restricciones en segundo plano y el acceso a alarmas exactas. Al volver a Ajustes se sincronizan los recordatorios.
 
 VitalSync muestra una notificación por medicamento. Toca el cuerpo para abrir la cita en Inicio. **Confirmar toma** registra la administración sin nota desde el panel, con el dispositivo desbloqueado. Las acciones caducadas se rechazan.
 

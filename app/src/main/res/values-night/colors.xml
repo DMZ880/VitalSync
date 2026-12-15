@@ -1,4 +1,6 @@
 <resources>
+    <color name="finalizada">#303338</color>
+    <color name="texto_finalizada">#D0D3DA</color>
     <color name="paper">#101A16</color>
     <color name="panel">#1B2922</color>
     <color name="ink">#EAF4ED</color>

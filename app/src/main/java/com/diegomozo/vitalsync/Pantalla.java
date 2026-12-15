@@ -13,6 +13,38 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 public abstract class Pantalla extends AppCompatActivity {
+    void mostrarPrecision(android.widget.Button boton, boolean soloProblemas) {
+        boolean activas = getSharedPreferences("VitalSyncPrefs", MODE_PRIVATE)
+                .getBoolean("notificacionesActivas", true);
+        boolean bloqueadas = !Alarma.permitida(this);
+        boolean restringida = android.os.Build.VERSION.SDK_INT >= 28
+                && getSystemService(android.app.ActivityManager.class).isBackgroundRestricted();
+        boolean exactas = Recordatorios.permiteExactas(this);
+        boolean revisar = bloqueadas || restringida || !exactas;
+        boton.setVisibility(activas && (revisar || !soloProblemas) ? View.VISIBLE : View.GONE);
+        boton.setText(bloqueadas ? "Notificaciones bloqueadas · Revisar permisos"
+                : restringida ? "Actividad en segundo plano restringida · Revisar batería"
+                : !exactas ? "Los avisos pueden retrasarse · Permitir alarmas exactas"
+                : "Alarmas exactas permitidas");
+        boton.setEnabled(revisar);
+        boton.setOnClickListener(v -> {
+            android.net.Uri paquete = android.net.Uri.parse("package:" + getPackageName());
+            Intent destino = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paquete);
+            if (bloqueadas && android.os.Build.VERSION.SDK_INT >= 26) {
+                destino = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            } else if (!bloqueadas && !restringida && android.os.Build.VERSION.SDK_INT >= 31) {
+                destino = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, paquete);
+            }
+            try {
+                startActivity(destino);
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                android.widget.Toast.makeText(this, "Revisa los permisos de VitalSync en Ajustes de Android.",
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     @Override public void setContentView(int layout) {
         super.setContentView(layout);
         ViewGroup content = findViewById(android.R.id.content);

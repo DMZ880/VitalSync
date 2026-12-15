@@ -421,19 +421,20 @@ public class MainActivity extends Pantalla {
         java.util.Map<Integer, Integer> tomas = controller.tomasPorMedicamento();
         int activas = 0;
         List<String> bajas = new ArrayList<>();
-        java.util.Map<Integer, Integer> porcentajes = new java.util.HashMap<>();
+        java.util.Map<Integer, InventarioAdapter.Stock> existencias = new java.util.HashMap<>();
         for (Medicamento m : lista) {
-            float inicial = m.getStockTotal() + m.getDosis() * tomas.getOrDefault(m.getIdMedicamento(), 0);
-            int porcentaje = inicial > 0 ? Math.round(100 * (m.getStockTotal() / inicial)) : 0;
-            porcentajes.put(m.getIdMedicamento(), porcentaje);
+            InventarioAdapter.Stock stock = new InventarioAdapter.Stock(m, tomas.getOrDefault(m.getIdMedicamento(), 0));
+            existencias.put(m.getIdMedicamento(), stock);
             if (m.getActivo() == 1) {
                 activas++;
-                if (porcentaje <= 20 || m.getStockTotal() < m.getDosis()) bajas.add(m.getNombre());
+                if (stock.porcentaje <= 20 || m.getStockTotal() < m.getDosis()) bajas.add(m.getNombre());
             }
         }
         valor(R.id.misMedicamentos, lista.size() > 3 ? "Medicamentos destacados" : "Mis medicamentos");
         valor(R.id.confirmadas, String.valueOf(controller.confirmadasHoy()));
         valor(R.id.activas, String.valueOf(activas));
+        mostrarPrecision(dashboard.findViewById(R.id.precision), true);
+        if (activas == 0) dashboard.findViewById(R.id.precision).setVisibility(View.GONE);
         valor(R.id.bajas, String.valueOf(bajas.size()));
         TextView aviso = dashboard.findViewById(R.id.aviso);
         aviso.setVisibility(bajas.isEmpty() ? View.GONE : View.VISIBLE);
@@ -442,7 +443,7 @@ public class MainActivity extends Pantalla {
             lista.sort((a, b) -> Integer.compare(b.getActivo(), a.getActivo()));
             lista = lista.subList(0, Math.min(3, lista.size()));
         }
-        lvInventario.setAdapter(new InventarioAdapter(this, lista, porcentajes));
+        lvInventario.setAdapter(new InventarioAdapter(this, lista, existencias));
     }
 
     private void valor(int id, String texto) {

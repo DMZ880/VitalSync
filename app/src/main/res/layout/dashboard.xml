@@ -9,6 +9,15 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:id="@+id/resumen" >
+        <Button
+            android:id="@+id/precision"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:backgroundTint="@color/fondo_pendiente"
+            android:textColor="@color/ambar"
+            android:textAllCaps="false"
+            android:visibility="gone"/>
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

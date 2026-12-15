@@ -31,6 +31,29 @@ public class InventarioTest {
         contexto.deleteDatabase(archivo);
     }
 
+    @Test public void referenciaTrasReponerYReciclajeDeTarjetas() {
+        Medicamento activa = new Medicamento(1, "Demo", 1f, "pastillas", 5f, 8, 1);
+        Medicamento fin = new Medicamento(2, "Fin", 1f, "pastillas", 5f, 8, 0);
+        InventarioAdapter.Stock stock = new InventarioAdapter.Stock(activa, 1);
+        assertEquals(83, stock.porcentaje);
+        assertEquals("6", stock.referencia);
+        assertEquals("0,4", new InventarioAdapter.Stock(original, 1).referencia);
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            java.util.Map<Integer, InventarioAdapter.Stock> mapa = new java.util.HashMap<>();
+            mapa.put(1, stock);
+            mapa.put(2, stock);
+            InventarioAdapter adapter = new InventarioAdapter(contexto, java.util.Arrays.asList(fin, activa), mapa);
+            android.widget.ListView lista = new android.widget.ListView(contexto);
+            android.view.View fila = adapter.getView(0, null, lista);
+            assertNotNull(fila.getBackgroundTintList());
+            android.widget.TextView cantidad = fila.findViewById(R.id.cantidad);
+            assertEquals("Receta finalizada · 5 de 6 pastillas", cantidad.getText().toString());
+            adapter.getView(1, fila, lista);
+            assertNull(fila.getBackgroundTintList());
+            assertEquals("Disponible · 5 de 6 pastillas", cantidad.getText().toString());
+        });
+    }
+
     @Test public void actualizacionConservaRecetasExistentes() {
         try (android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.create(null)) {
             db.execSQL("CREATE TABLE Medicamento (idMedicamento INTEGER PRIMARY KEY, activo INTEGER)");
