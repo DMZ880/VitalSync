@@ -37,14 +37,14 @@ Capturas del emulador durante las pruebas de la rama principal con datos de ejem
 
 ## Instalación en Android
 
-[Descargar VitalSync v1.0.0](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk) · [SHA-256](https://github.com/DMZ880/VitalSync/releases/download/v1.0.0/VitalSync-v1.0.0.apk.sha256)
+[Descargar VitalSync v1.0.1](https://github.com/DMZ880/VitalSync/releases/download/v1.0.1/VitalSync-v1.0.1.apk) · [SHA-256](https://github.com/DMZ880/VitalSync/releases/download/v1.0.1/VitalSync-v1.0.1.apk.sha256)
 
 Requiere **Android 7.0 (API 24) o posterior**. El paquete es `com.diegomozo.vitalsync`.
 
 > [!WARNING]
 > Si tienes una compilación de depuración, conserva tus datos antes de cambiar de firma. Android impide instalar esta versión encima y desinstalar elimina los datos privados. VitalSync no ofrece importación automática del historial.
 
-1. Descarga la APK desde GitHub Releases. Puedes comparar el resultado de `Get-FileHash .\VitalSync-v1.0.0.apk -Algorithm SHA256` en PowerShell con el archivo de verificación.
+1. Descarga la APK desde GitHub Releases. Puedes comparar el resultado de `Get-FileHash .\VitalSync-v1.0.1.apk -Algorithm SHA256` en PowerShell con el archivo de verificación.
 2. Abre la APK y autoriza la instalación desde esa fuente si Android lo solicita. Puedes retirar el permiso después.
 3. Abre VitalSync, permite las notificaciones y revisa el acceso a alarmas exactas si está disponible.
 
@@ -119,10 +119,10 @@ Para compilar la variante de producción y validarla en Windows, ejecuta `.\grad
 
 | Validación | Resultado |
 | --- | --- |
-| v1.0.0 · Pruebas unitarias de release | 15/15 |
-| v1.0.0 · Lint de release | 0 errores y 112 advertencias |
-| v1.0.0 · APK firmada en emulador Android 17 (API 37) | Instalación y arranque en frío de Inicio correctos |
-| Fase previa · Pruebas instrumentadas | 36/36 en Android 16 y 36/36 en Android 17 |
+| v1.0.1 · Pruebas unitarias de release | 15/15 |
+| v1.0.1 · Lint de release | 0 errores y 113 advertencias |
+| v1.0.1 · APK firmada en emulador Android 17 (API 37) | Actualización desde v1.0.0 y arranque en frío correctos |
+| v1.0.1 · Pruebas instrumentadas | 37/37 en Android 16 y 37/37 en Android 17 |
 | Fase previa · Moto G56 5G con Android 15 | 11/11 pruebas funcionales y aviso con ahorro de batería correctos |
 | Fase previa · Actualización en emulador | Datos conservados de 1.0 a 1.0.1 con firma de depuración |
 
